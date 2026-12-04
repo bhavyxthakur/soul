@@ -17,6 +17,9 @@ Sound names (file name without extension):
   block                   a hit blocked by the guard
   deflect                 perfect deflect (the big "clang")
   guard_break             guard broken: the defender is stunned
+  finisher_greatsword     greatsword finisher starts (front-flip cleave)
+  finisher_katana         katana finisher starts (sliding draw-cut)
+  finisher_hit            a finisher's blow lands
   death                   a fighter dies
 
 Round / match calls:

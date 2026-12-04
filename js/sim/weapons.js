@@ -28,7 +28,16 @@
 //   next                          attack that a follow-up light press chains into
 //   charge: { holdTick, maxTicks, damageMul, poiseMul }  hold heavy to charge (heavy only)
 //   air                           jump attack: starts in the air and slams down by the first active tick
-//   anim: { clip, contact: [start, end] }  presentation only: clip + seconds where the blade
+//   anim: { clip, contact: [start, end] }
+//
+// Finisher (per weapon): a light/heavy press next to an opponent whose guard is broken.
+// Both fighters are locked into it (invulnerable); damage lands on impactTick.
+//   range, arcDeg                 how close / how much in front the victim must be
+//   totalTicks, impactTick        attacker's length / damage tick
+//   moveFrom, moveTo, endOffset   travel: ends `endOffset` m past the victim (+) or short of it (−)
+//   jump: { from, to, height }    optional airborne arc;  flip: { from, to } optional front flip
+//   victimExtraTicks              the victim gets up this long after the attacker recovers
+//   damage, hitstopTicks, knockback, anim  presentation only: clip + seconds where the blade
 //                                 is moving fastest (measured from the animation); the view
 //                                 warps the clip so this aligns with the active ticks.
 
@@ -42,6 +51,18 @@ export const WEAPONS = {
     mobility: { speedMul: 0.95, rollDistanceMul: 0.94 },
     idleClip: '2H_Melee_Idle',
     trailColor: 0xffd9a0,
+    // Front-flipping overhead cleave: leaps over the gap, flips once, and buries the blade.
+    finisher: {
+      name: 'Ashen Cleave',
+      range: 2.9, arcDeg: 70,
+      totalTicks: 92, impactTick: 40,
+      moveFrom: 8, moveTo: 40, endOffset: -1.0,
+      jump: { from: 10, to: 40, height: 1.7 },
+      flip: { from: 12, to: 38 },
+      victimExtraTicks: 16,
+      damage: 300, hitstopTicks: 12, knockback: 1.2,
+      anim: { clip: '2H_Melee_Attack_Chop', contact: [0.72, 0.87] },
+    },
     attacks: {
       light1: {
         startup: 28, active: 6, recovery: 38,
@@ -145,6 +166,16 @@ export const WEAPONS = {
     mobility: { speedMul: 1.05, rollDistanceMul: 1.0 },
     idleClip: 'Idle',
     trailColor: 0xbfd8ff,
+    // Sliding draw-cut: dashes low straight through the opponent and stops behind them.
+    finisher: {
+      name: 'Moonless Passage',
+      range: 2.6, arcDeg: 70,
+      totalTicks: 66, impactTick: 16,
+      moveFrom: 6, moveTo: 22, endOffset: 1.6,
+      victimExtraTicks: 16,
+      damage: 240, hitstopTicks: 9, knockback: 0.6,
+      anim: { clip: '1H_Melee_Attack_Slice_Horizontal', contact: [0.22, 0.31] },
+    },
     attacks: {
       light1: {
         startup: 13, active: 5, recovery: 20,

@@ -23,6 +23,7 @@ your opponent rather than mashing buttons.
   - **Ashen Greatsword:** slow, brutal, with hyper armor that lets you swing through hits.
   - **Moonless Katana:** fast, precise and relentless.
 - 🌀 **Soulslike combat:** light combos, chargeable heavy attacks, running attacks, roll attacks, jump attacks, rolls with invincibility frames, a backstep, sprint, lock-on and stamina.
+- 💀 **Finishers:** break your opponent's guard and finish them in style. The **Ashen Greatsword** front-flips into a crushing cleave; the **Moonless Katana** slides straight through its victim with a draw-cut.
 - 🛡️ **Guard & deflect:** tap guard right before a hit to **deflect** it and leave the attacker open. Guard too late and you only **block**: you take some damage, and your guard can break.
 - 🌐 **Online with a friend:** host a room, share a link, play. The connection runs directly between your two browsers.
 - ⚡ **Rollback netcode:** the same technique fighting games use, so the game stays responsive even with some lag.
@@ -70,12 +71,13 @@ and change any of them. Each action has two slots, and every key and mouse butto
 
 ## ⚔️ Rules
 
-- **Win a round** by knocking out your opponent. If the **90-second** timer runs out, the fighter with more health wins.
+- **Win a round** by knocking out your opponent. If the **2-minute** timer runs out, the fighter with more health wins.
 - **Win the match** by taking the most rounds (for example, 2 out of 3).
 - **Stamina** is everything. Attacking, rolling, jumping and sprinting all drain it. Run out and you're open.
 - **Rolls** make you invincible for most of the roll. Time them right and you go straight through an attack.
 - **Deflect:** tap guard just before a blow lands. You take no damage and the attacker staggers back, wide open for a punish. Mashing the button shrinks the timing window.
 - **Block:** a guard raised too early only blocks. You take 30% damage and your **guard poise** (the gold bar) drains. When it runs out, your guard breaks and you're stunned.
+- **Finishers:** when a guard breaks, step in and attack (the **Finisher** prompt appears). Both fighters are locked into the move; it deals heavy but fair damage (15–19% of max health), then the victim gets back up.
 - **Jump attacks** hit hard and crush guards: a greatsword jump heavy breaks a full guard in one blow.
 - **Running and rolling attacks:** attack while sprinting for a lunging strike, or attack out of a roll for a quick counter.
 - **Greatsword attacks** have *hyper armor*: they can't be interrupted by light hits, but a deflect still stops them.
@@ -99,7 +101,7 @@ See [LICENSE](LICENSE). Third-party assets and libraries keep their own licenses
 - **Deterministic 60 Hz simulation** with GGPO-style rollback netcode
 - Plain JavaScript, HTML and CSS, with no framework and no build step
 
-Art comes from free CC0 assets: the knight by **KayKit**, and the textures and sky by **Poly Haven**. See [CREDITS.md](CREDITS.md).
+Art comes from free CC0 assets: the knight by **KayKit**, and the textures and sky by **Poly Haven**. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
 
 <details>
 <summary><b>Project structure</b></summary>

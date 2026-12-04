@@ -18,7 +18,7 @@ import { Emitter } from '../core/emitter.js';
 import { WEAPONS, isWeaponId } from '../sim/weapons.js';
 import { PeerLink } from './peerLink.js';
 
-export const PROTOCOL_VERSION = 6; // bump whenever the simulation or messages change
+export const PROTOCOL_VERSION = 7; // bump whenever the simulation or messages change
 const PING_INTERVAL_MS = 1000;
 
 const cleanName = (n) => String(n ?? '').replace(/[<>]/g, '').trim().slice(0, 16) || 'Tarnished';

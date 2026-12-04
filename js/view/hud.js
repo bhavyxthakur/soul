@@ -140,6 +140,13 @@ export class Hud {
     this.announceText.style.animation = '';
   }
 
+  /** Centre-screen action prompt (e.g. the finisher), or null to hide. */
+  setPrompt(text) {
+    const el = this.prompt ?? (this.prompt = document.getElementById('prompt'));
+    if (el.hidden !== !text) el.hidden = !text;
+    if (text) setText(el, text);
+  }
+
   /** Guard poise bar: visible while guarding or while it is still refilling. */
   updateGuardBar(bar, fill, sim) {
     const ratio = sim.guardPoise / CONFIG.guard.poiseMax;

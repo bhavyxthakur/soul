@@ -23,7 +23,7 @@ export const CONFIG = {
     bestOfOptions: [1, 3, 5],
     defaultBestOf: 3, // best of 3 rounds: first to 2 wins
     // Round flow (seconds; converted to ticks in sim/match.js)
-    roundTimeSec: 90,    // timer runs out → more health % wins the round (equal = draw)
+    roundTimeSec: 120,   // timer runs out → more health % wins the round (equal = draw)
     introSec: 2.2,       // "ROUND N" … "FIGHT" — fighters can't act
     firstRoundExtraSec: 2.5, // round 1 only: time to click "Fight" and grab the mouse
     fightCallSec: 0.8,   // last part of the intro shows "FIGHT"
@@ -52,7 +52,7 @@ export const CONFIG = {
   },
 
   fighter: {
-    maxHealth: 1000,
+    maxHealth: 1600,
     heavyStaggerPoise: 80, // hits with at least this poise damage use the big hit reaction
     loadout: ['greatsword', 'katana'], // starting weapon per player slot (1/2 and M swap in testing)
   },
@@ -185,12 +185,15 @@ export const CONFIG = {
       jump: 'Jump_Full_Short',
       guard: 'Blocking',       // upper body only, layered over walking
       blockHit: 'Block_Hit',
-      deflect: 'Block_Attack', // crouch → air → land; times below are its own key points (s)
+      deflect: 'Block_Attack',
+      knockdown: 'Death_A',    // thrown down by a finisher …
+      getUp: 'Lie_StandUp',    // … and back up // crouch → air → land; times below are its own key points (s)
       hitLight: 'Hit_A',
       hitHeavy: 'Hit_B',
       death: 'Death_A',
     },
     jumpClipTimes: { takeoff: 0.3, land: 0.62, end: 1.0 },
+    knockdown: { fallTicks: 20, lieTicks: 8, getUpFrom: 0.15 }, // finisher victim (getUpFrom: skip the clip's start)
     fallSpeed: 6, // m/s the model drops when a jump is interrupted
     // Speed (m/s) at which each locomotion clip looks correct at timeScale 1.
     walkAnimSpeed: 1.9,

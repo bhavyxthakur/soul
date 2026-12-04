@@ -11,6 +11,8 @@
 //   guard       guard raised: a PERFECT window right after raising deflects hits,
 //               later hits are blocked (chip damage + guard poise damage, blockstun)
 //   stagger     hit reaction / deflected recoil / guard break, cannot act
+//   finisher    attacker's finishing move on a guard-broken opponent (invulnerable)
+//   finished    its victim: knocked down, gets up afterwards (invulnerable)
 //   dead
 //
 // Interruption rules
@@ -29,6 +31,7 @@ import { approachAngle, len, wrapAngle } from '../core/math.js';
 import { WEAPONS, attackTotalTicks } from './weapons.js';
 
 const easeOut = (t) => 1 - (1 - t) * (1 - t);
+const smooth = (t) => t * t * (3 - 2 * t);
 const clamp01 = (t) => Math.min(Math.max(t, 0), 1);
 const ACTIONS = new Set(['dodge', 'light', 'heavy', 'jump', 'guard']);
 
@@ -42,6 +45,11 @@ export function jumpHeight(t) {
 /** Height of a fighter above the ground at (fractional) state tick t. Shared by sim and view. */
 export function heightAt(f, t) {
   if (f.state === 'jump') return jumpHeight(t);
+  if (f.state === 'finisher' && f.weapon.finisher.jump) {
+    const j = f.weapon.finisher.jump;
+    const u = (t - j.from) / (j.to - j.from);
+    return u > 0 && u < 1 ? 4 * j.height * u * (1 - u) : 0;
+  }
   if (f.state === 'attack' && f.action.h0 > 0) {
     const u = clamp01(t / f.action.def.startup); // falling, lands on the first active tick
     return f.action.h0 * (1 - u * u);
@@ -106,6 +114,7 @@ export class FighterSim {
   }
 
   get invulnerable() {
+    if (this.state === 'finisher' || this.state === 'finished') return true;
     if (this.state !== 'roll' && this.state !== 'backstep') return false;
     const d = this.action.def;
     return this.stateTick >= d.iframeStart && this.stateTick < d.iframeEnd;
@@ -173,6 +182,8 @@ export class FighterSim {
       case 'jump': this.tickJump(dt, world); break;
       case 'guard': this.tickGuard(input, move, dt, world); break;
       case 'stagger': this.tickStagger(); break;
+      case 'finisher': this.tickFinisher(world); break;
+      case 'finished': this.tickFinished(); break;
     }
 
     world.collision.resolve(this, CONFIG.player.radius);
@@ -213,7 +224,11 @@ export class FighterSim {
       if (b.type === 'dodge') this.startDodge(move, world);
       else if (b.type === 'jump') this.startJump(move, world);
       else if (b.type === 'guard') this.startGuard(true, world);
-      else this.startAttack(b.type, move, world);
+      else {
+        const victim = this.finisherTarget(world);
+        if (victim) this.startFinisher(victim, world);
+        else this.startAttack(b.type, move, world);
+      }
     } else if (--b.ticksLeft <= 0) {
       this.buffered = null;
     }
@@ -362,6 +377,92 @@ export class FighterSim {
   guardCovers(attacker) {
     const toAttacker = Math.atan2(attacker.x - this.x, attacker.z - this.z);
     return Math.abs(wrapAngle(toAttacker - this.yaw)) <= CONFIG.guard.arcDeg * (Math.PI / 180);
+  }
+
+  // ── Finisher ──────────────────────────────────────────────────────────────
+  /** An opponent whose guard is broken, close and in front: an attack press becomes the finisher. */
+  finisherTarget(world) {
+    if (this.state === 'jump' || !this.alive) return null;
+    const F = this.weapon.finisher;
+    for (const o of world.fighters) {
+      if (o === this || o.state !== 'stagger' || !o.action.guardBreak) continue;
+      const dx = o.x - this.x;
+      const dz = o.z - this.z;
+      if (len(dx, dz) > F.range) continue;
+      const off = Math.abs(wrapAngle(Math.atan2(dx, dz) - this.yaw));
+      if (this.lockTargetId === o.id || off <= F.arcDeg * (Math.PI / 180)) return o;
+    }
+    return null;
+  }
+
+  startFinisher(victim, world) {
+    const F = this.weapon.finisher;
+    const dx = victim.x - this.x;
+    const dz = victim.z - this.z;
+    const d = len(dx, dz) || 1;
+    const dirX = dx / d;
+    const dirZ = dz / d;
+    this.yaw = Math.atan2(dirX, dirZ);
+    this.sprinting = false;
+    this.vx = this.vz = 0;
+    this.poise = 0;
+    this.setState('finisher', { victimId: victim.id, dirX, dirZ, travel: Math.max(0, d + F.endOffset) });
+    victim.getFinished(this, F, dirX, dirZ);
+    world.emit({ type: 'finisherStart', id: this.id, victim: victim.id, weapon: this.weapon.id });
+  }
+
+  tickFinisher(world) {
+    const F = this.weapon.finisher;
+    const a = this.action;
+    const t = this.stateTick;
+    const span = Math.max(1, F.moveTo - F.moveFrom);
+    const p = (u) => smooth(clamp01((u - F.moveFrom) / span));
+    const step = (p(t) - p(t - 1)) * a.travel;
+    this.moveBy(a.dirX * step, a.dirZ * step);
+    if (t === F.impactTick) {
+      const v = world.get(a.victimId);
+      const open = !world.match || world.match.hitsOpen; // a round already decided stays decided
+      if (v && v.state === 'finished' && open) {
+        v.health = Math.max(0, v.health - F.damage);
+        this.hitstop = v.hitstop = F.hitstopTicks;
+        world.emit({
+          type: 'finisher', attacker: this.id, defender: v.id, damage: F.damage, weapon: this.weapon.id,
+          heavy: true, x: (this.x + v.x) / 2, z: (this.z + v.z) / 2, defX: v.x, defZ: v.z,
+        });
+        if (v.health <= 0) v.die(this, world);
+      }
+    }
+    if (t >= F.totalTicks) this.toLocomotion();
+  }
+
+  /** Locked into `attacker`'s finisher: held in place until the blow lands, then knocked down. */
+  getFinished(attacker, F, dirX, dirZ) {
+    this.yaw = Math.atan2(-dirX, -dirZ); // face the attacker
+    this.sprinting = false;
+    this.vx = this.vz = 0;
+    this.buffered = null;
+    this.guardPoise = CONFIG.guard.poiseMax;
+    this.setState('finished', {
+      attackerId: attacker.id,
+      weapon: attacker.weapon.id,
+      impactTick: F.impactTick,
+      ticks: F.totalTicks + F.victimExtraTicks,
+      kbX: dirX,
+      kbZ: dirZ,
+      knockback: F.knockback,
+    });
+  }
+
+  tickFinished() {
+    const s = this.action;
+    const t = this.stateTick - s.impactTick;
+    if (t > 0) {
+      const step = (easeOut(clamp01(t / 14)) - easeOut(clamp01((t - 1) / 14))) * s.knockback;
+      this.moveBy(s.kbX * step, s.kbZ * step);
+    } else {
+      this.vx = this.vz = 0;
+    }
+    if (this.stateTick >= s.ticks) this.toLocomotion();
   }
 
   // ── Attack ────────────────────────────────────────────────────────────────

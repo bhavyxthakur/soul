@@ -139,6 +139,7 @@ export class Menu {
     this.root.classList.toggle('in-game', inGame);
     for (const s of this.root.querySelectorAll('.screen')) s.classList.toggle('active', s.dataset.screen === screen);
     this.current = screen;
+    this.root.dataset.screen = screen; // CSS: the Credits corner button shows on the title screen only
     for (const k of ['title', 'host', 'join']) if (k !== screen) this.status(k, '');
     if (screen === 'join') setTimeout(() => $('code-input').focus(), 50);
     this.syncPickers();

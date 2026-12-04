@@ -52,6 +52,7 @@
     <div id="announce" hidden><div id="announce-text"></div><div id="announce-sub"></div></div>
     <div id="lock-dot" hidden></div>
     <div id="banner" hidden></div>
+    <div id="prompt" hidden></div>
     <div id="controls"></div>
     <pre id="debug" hidden></pre>
   </div>
@@ -59,6 +60,7 @@
   <!-- ── Menus ────────────────────────────────────────────────────────── -->
   <div id="menu" hidden>
     <div class="vignette"></div>
+    <button class="corner-btn" data-nav="credits">Credits</button>
 
     <section class="screen" data-screen="title">
       <h1 class="game-title">SOULSLIKE ARENA</h1>
@@ -76,6 +78,39 @@
       <div class="status" id="title-status"></div>
       <div class="hint" id="device-hint" hidden>This game needs a keyboard and mouse.</div>
       <div class="copyright">© 2026 bhavyxthakur · All rights reserved</div>
+    </section>
+
+    <section class="screen" data-screen="credits">
+      <h2>Credits</h2>
+      <div class="credits">
+        <div class="credit-group">
+          <h3>Game</h3>
+          <p><b>Soulslike Arena</b> — design &amp; development by <b>bhavyxthakur</b></p>
+          <p class="dim">Ashen Greatsword and Moonless Katana are original models made for this game.</p>
+        </div>
+        <div class="credit-group">
+          <h3>Character &amp; animations</h3>
+          <p><a href="https://kaylousberg.com" target="_blank" rel="noopener">KayKit Adventurers Character Pack</a> by <b>Kay Lousberg</b></p>
+          <p class="dim">CC0 — public domain</p>
+        </div>
+        <div class="credit-group">
+          <h3>Textures &amp; sky</h3>
+          <p><a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> — Cobblestone Large 01, Castle Brick 07, Castle Wall Slates, Kloppenheim 02 (HDRI)</p>
+          <p class="dim">CC0 — public domain</p>
+        </div>
+        <div class="credit-group">
+          <h3>Libraries</h3>
+          <p><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> — 3D rendering <span class="dim">(MIT)</span></p>
+          <p><a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> — online play <span class="dim">(MIT)</span></p>
+        </div>
+        <div class="credit-group">
+          <h3>Font</h3>
+          <p><a href="https://fonts.google.com/specimen/Cinzel" target="_blank" rel="noopener">Cinzel</a> by <b>Natanael Gama</b> <span class="dim">(SIL Open Font License)</span></p>
+        </div>
+      </div>
+      <nav class="menu-row">
+        <button data-nav="title" class="secondary">Back</button>
+      </nav>
     </section>
 
     <section class="screen" data-screen="host">

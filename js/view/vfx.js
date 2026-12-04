@@ -110,6 +110,19 @@ export class Vfx {
     this.flashPeak = kind === 'deflect' ? 70 : kind === 'guardBreak' ? 45 : 16;
   }
 
+  /** Finisher wind-up: golden embers swirl up around the attacker. */
+  aura(pos) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      _origin.set(pos.x + Math.sin(a) * 0.55, 0.2, pos.z + Math.cos(a) * 0.55);
+      _dir.set(Math.sin(a) * 0.25, 1, Math.cos(a) * 0.25).normalize();
+      this.sparks.burst(_origin, _dir, 7, 3.2, 0.5, 0.7);
+    }
+    this.flash.position.set(pos.x, 1.2, pos.z);
+    this.flashTime = 0.1;
+    this.flashPeak = 30;
+  }
+
   dispose() {
     for (const o of [this.sparks.points, this.blood.points, this.flash]) o.removeFromParent();
   }

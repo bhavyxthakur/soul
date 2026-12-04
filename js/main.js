@@ -84,7 +84,7 @@ try {
 const bindings = new Bindings();
 const input = new Input(canvas, bindings);
 const vfx = new Vfx(scene);
-const ctx = { scene, camera, gltf, layout, arena, input, vfx };
+const ctx = { scene, camera, gltf, layout, arena, input, vfx, bindings };
 const hudEl = $('hud');
 const bannerEl = $('banner');
 const debugEl = $('debug');

@@ -22,7 +22,9 @@ const _want = { key: null, time: null, progress: null };
 const warnedClips = new Set();
 // Bones driven by the guard layer (glTF loader strips dots: 'upperarm.l' → 'upperarml').
 const UPPER_BODY = /^(spine|chest|upperarm|lowerarm|wrist|hand|head|elbowIK|handIK)/;
-const GUARD_LAYER_WEIGHT = 12; // vs locomotion's 1 → upper body ≈ 92 % guard pose
+const GUARD_LAYER_WEIGHT = 12;
+const FLIP_PIVOT = 0.95; // m: front flips rotate the body around its middle, not its feet
+const smoothstep = (t) => t * t * (3 - 2 * t); // vs locomotion's 1 → upper body ≈ 92 % guard pose
 
 /** Free every geometry/material under obj that this view created (weapon, trail, debug arc). */
 function disposeObject(obj) {
@@ -40,7 +42,7 @@ export function prepareClips(gltf) {
   if (prepared.has(gltf)) return;
   prepared.add(gltf);
   for (const clip of gltf.animations) {
-    const stripHips = /Dodge|Melee|Hit|Death/.test(clip.name);
+    const stripHips = /Dodge|Melee|Hit|Death|Lie|Block/.test(clip.name);
     for (const track of clip.tracks) {
       const [node, prop] = track.name.split('.');
       if (prop !== 'position') continue;
@@ -87,7 +89,12 @@ export class FighterView {
     const box = new THREE.Box3().setFromObject(model);
     const scale = CONFIG.player.height / (box.max.y - box.min.y);
     model.scale.setScalar(scale);
-    this.root.add(model);
+    // body: pivot at hip height so a flip turns the knight around its middle.
+    this.body = new THREE.Group();
+    this.body.position.y = FLIP_PIVOT;
+    model.position.y = -FLIP_PIVOT;
+    this.body.add(model);
+    this.root.add(this.body);
 
     // Weapon in the right hand (built in metres → undo the model's scale).
     // glTF loader strips '.' from node names: 'handslot.r' → 'handslotr'.
@@ -201,6 +208,7 @@ export class FighterView {
     this.height = h > 0 || h >= this.height ? h : Math.max(0, this.height - CONFIG.character.fallSpeed * dt);
     this.root.position.set(lerp(sim.prevX, sim.x, a) + c.x, this.height, lerp(sim.prevZ, sim.z, a) + c.z);
     this.root.rotation.y = lerpAngle(sim.prevYaw, sim.yaw, a) + c.yaw;
+    this.body.rotation.x = flipAngle(sim, sim.stateTick + a);
 
     // Frozen pose during hitstop and while a heavy is held at its charge pose (stateTick is pinned).
     const charging = sim.state === 'attack' && sim.action.charge > 0 && !sim.action.chargeDone;
@@ -212,7 +220,7 @@ export class FighterView {
     this.root.updateMatrixWorld(true);
     this.weapon.userData.base.getWorldPosition(_base);
     this.weapon.userData.tip.getWorldPosition(_tip);
-    this.trail.update(dt, sim.attackPhase === 'active', _base, _tip);
+    this.trail.update(dt, sim.attackPhase === 'active' || finisherSwinging(sim), _base, _tip);
 
     this.flash = Math.max(0, this.flash - dt);
     this.updateEmissive(sim);
@@ -275,6 +283,27 @@ export class FighterView {
         if (g.blockstun <= 0) return null; // the guard layer handles the raised guard
         // Deflect: a quick parry motion. Block: recoil.
         return want(g.deflected ? C.clips.deflect : C.clips.blockHit, null, g.kbT / (g.kbT + g.blockstun));
+      }
+      case 'finisher': {
+        const F = sim.weapon.finisher;
+        const [c0, c1] = F.anim.contact;
+        const dur = this.clip(F.anim.clip).duration;
+        const hit = F.impactTick;
+        let time;
+        if (t < hit) time = (t / hit) * c0;
+        else if (t < hit + 6) time = c0 + ((t - hit) / 6) * (c1 - c0);
+        else time = c1 + Math.min(1, (t - hit - 6) / (F.totalTicks - hit - 6)) * (dur - c1);
+        return want(F.anim.clip, time, null);
+      }
+      case 'finished': {
+        // Reeling until the blow lands → thrown down → lies a moment → gets up.
+        const s = sim.action;
+        const k = t - s.impactTick;
+        if (k < 0) return want(C.clips.hitHeavy, null, 0.35);
+        if (k < C.knockdown.fallTicks) return want(C.clips.knockdown, null, k / C.knockdown.fallTicks);
+        const up = s.ticks - s.impactTick - C.knockdown.fallTicks - C.knockdown.lieTicks;
+        const u = Math.max(0, k - C.knockdown.fallTicks - C.knockdown.lieTicks) / Math.max(1, up);
+        return want(C.clips.getUp, null, C.knockdown.getUpFrom + Math.min(1, u) * (1 - C.knockdown.getUpFrom));
       }
       case 'stagger':
         return want(sim.action.heavy ? C.clips.hitHeavy : C.clips.hitLight, null, t / sim.action.ticks);
@@ -385,6 +414,12 @@ export class FighterView {
     if (this.flash > 0) {
       color = this.flashColor;
       intensity = (this.flash / 0.12) * 1.2;
+    } else if (sim.state === 'finisher') {
+      // Aura: a golden glow that swells into the impact.
+      const F = sim.weapon.finisher;
+      const k = 1 - Math.min(1, Math.abs(sim.stateTick - F.impactTick) / 24);
+      color = 0xffa030;
+      intensity = 0.06 + 0.22 * k;
     } else if (this.debugHighlight && sim.invulnerable) {
       color = 0x2244ff;
       intensity = 0.9;
@@ -431,6 +466,20 @@ export class FighterView {
     disposeObject(this.trail.mesh);
     disposeObject(this.debugArc);
   }
+}
+
+/** Front-flip rotation (radians) during a finisher that has one. */
+function flipAngle(sim, t) {
+  if (sim.state !== 'finisher' || !sim.weapon.finisher.flip) return 0;
+  const { from, to } = sim.weapon.finisher.flip;
+  return smoothstep(Math.min(1, Math.max(0, (t - from) / (to - from)))) * Math.PI * 2;
+}
+
+/** Blade trail around a finisher's impact. */
+function finisherSwinging(sim) {
+  if (sim.state !== 'finisher') return false;
+  const k = sim.stateTick - sim.weapon.finisher.impactTick;
+  return k > -10 && k < 5;
 }
 
 /** Pick a directional dodge clip from the roll direction relative to facing. */

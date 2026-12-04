@@ -8,6 +8,8 @@ import { ArenaCollision } from './collision.js';
 import { resolveHits } from './combat.js';
 import { Match } from './match.js';
 
+const FINISHER_STATES = new Set(['finisher', 'finished']);
+
 export class World {
   /**
    * @param layout   arena layout
@@ -93,11 +95,13 @@ export class World {
    * Run a few passes: when one is pinned against a wall, the wall undoes its half.
    */
   separateFighters() {
+    const LOCKED = FINISHER_STATES;
     const r = CONFIG.player.radius * 2;
     for (let i = 0; i < this.fighters.length; i++) {
       for (let j = i + 1; j < this.fighters.length; j++) {
         const a = this.fighters[i];
         const b = this.fighters[j];
+        if (LOCKED.has(a.state) || LOCKED.has(b.state)) continue; // a finisher may pass right through
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const d = len(dx, dz);

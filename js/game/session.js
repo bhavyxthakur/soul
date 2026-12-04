@@ -95,6 +95,14 @@ export class Session {
         if (e.type === 'guardBreak') this.views.get(e.defender).onHit(0xffc040);
         const mine = e.attacker === this.local.id || e.defender === this.local.id;
         if (mine) this.tpCamera.shake(e.type === 'block' ? 0.03 : e.type === 'deflect' ? 0.07 : 0.1);
+      } else if (e.type === 'finisherStart') {
+        vfx.aura(this.views.get(e.id).position);
+      } else if (e.type === 'finisher') {
+        const atk = this.views.get(e.attacker).position;
+        vfx.hit(e, atk);
+        vfx.guard(e, atk, 'guardBreak');
+        this.views.get(e.defender).onHit();
+        if (e.attacker === this.local.id || e.defender === this.local.id) this.tpCamera.shake(0.16);
       } else if (e.type === 'death') {
         this.tpCamera.shake(0.14); // knockout
       }
@@ -107,6 +115,9 @@ export class Session {
 
     const opponentName = this.mode === 'training' ? `Training Dummy — ${this.remote.weapon.name} · ${this.dummyBrain.mode} (N)` : this.players[this.remoteIndex].name;
     this.hud.update(dt, this.local, { name: opponentName, sim: this.remote }, this.ctx.camera, this.tpCamera.lockTarget);
+    // Finisher prompt: the opponent's guard is broken and they are within reach.
+    const canFinish = this.local.finisherTarget(this.world) && this.local.canAct('light');
+    this.hud.setPrompt(canFinish ? `${this.ctx.bindings.label('light')} — Finisher` : null);
     this.hud.updateMatch(this.resultsShown ? null : this.world.match, this.localIndex, this.players.map((p) => p.name), this.lobby?.rtt);
 
     this.handleDevKeys();
