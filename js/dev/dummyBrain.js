@@ -4,12 +4,14 @@
 //   idle    stands still (punching bag)
 //   strafe  locks on and circles you
 //   roll    circles you and rolls every 1.5 s
-//   attack  walks up and swings (mostly lights, sometimes a heavy) — practise dodging
+//   attack  walks up and swings (mostly lights, sometimes a heavy) — practise dodging / deflecting
+//   guard   holds its guard up — practise breaking it (jump attacks, heavies)
+//   deflect deflects your swings with perfect timing — feel the recoil, practise mixing it up
 
 import { neutralInput } from '../sim/inputFrame.js';
 import { mulberry32 } from '../core/math.js';
 
-export const DUMMY_MODES = ['idle', 'strafe', 'roll', 'attack'];
+export const DUMMY_MODES = ['idle', 'strafe', 'roll', 'attack', 'guard', 'deflect'];
 
 export class DummyBrain {
   constructor(dummy, targetId) {
@@ -54,6 +56,19 @@ export class DummyBrain {
         input.heavyPressed = heavy;
         // Random pause between swings gives you punish windows.
         this.cooldown = 40 + Math.floor(this.rand() * 70);
+      }
+      return input;
+    }
+
+    if (this.mode === 'guard') {
+      input.guardHeld = true;
+      return input;
+    }
+    if (this.mode === 'deflect') {
+      // Raise the guard a few ticks before the player's blade arrives (inside the perfect window).
+      if (target.state === 'attack' && target.stateTick === target.action.def.startup - 4) {
+        input.guardPressed = true;
+        input.guardHeld = true;
       }
       return input;
     }

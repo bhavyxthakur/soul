@@ -3,7 +3,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CONFIG } from '../config.js';
 import { damp, lerp, lerpAngle, wrapAngle } from '../core/math.js';
 import { sweptSlice } from '../sim/combat.js';
-import { jumpHeight } from '../sim/fighter.js';
+import { heightAt } from '../sim/fighter.js';
 import { WEAPON_MODELS } from './weaponModels.js';
 import { WEAPONS } from '../sim/weapons.js';
 import { WeaponTrail } from './weaponTrail.js';
@@ -20,6 +20,9 @@ const _tip = new THREE.Vector3();
 const _target = { idle: 0, walk: 0, run: 0, back: 0, strafeLeft: 0, strafeRight: 0 };
 const _want = { key: null, time: null, progress: null };
 const warnedClips = new Set();
+// Bones driven by the guard layer (glTF loader strips dots: 'upperarm.l' → 'upperarml').
+const UPPER_BODY = /^(spine|chest|upperarm|lowerarm|wrist|hand|head|elbowIK|handIK)/;
+const GUARD_LAYER_WEIGHT = 12; // vs locomotion's 1 → upper body ≈ 92 % guard pose
 
 /** Free every geometry/material under obj that this view created (weapon, trail, debug arc). */
 function disposeObject(obj) {
@@ -109,10 +112,19 @@ export class FighterView {
 
     this.setWeapon(weaponId);
 
+    // Guard layer: the upper-body part of the guard pose, layered over locomotion so the legs keep walking.
+    const guardSrc = this.clip(C.clips.guard);
+    const guardClip = new THREE.AnimationClip(`${guardSrc.name}_upper`, guardSrc.duration, guardSrc.tracks.filter((t) => UPPER_BODY.test(t.name.split('.')[0])));
+    this.guardAction = this.mixer.clipAction(guardClip);
+    this.guardAction.play();
+    this.guardAction.setEffectiveWeight(0);
+    this.guardWeight = 0;
+
     this.oneShot = null;       // { action, key, actionId }
     this.oneShotActions = new Map();
     this.debugHighlight = false;
     this.flash = 0;
+    this.flashColor = 0xff2a10;
     this.correction = { x: 0, z: 0, yaw: 0 }; // rollback correction still being blended out
     this.height = 0; // shown height above the ground (jumps)
 
@@ -184,9 +196,9 @@ export class FighterView {
     c.x *= k;
     c.z *= k;
     c.yaw *= k;
-    // Height: exact while jumping; if a jump is cut short (hit in the air) drop to the ground quickly.
-    const h = sim.state === 'jump' ? jumpHeight(sim.stateTick + a) : 0;
-    this.height = sim.state === 'jump' || h >= this.height ? h : Math.max(0, this.height - CONFIG.character.fallSpeed * dt);
+    // Height: exact while jumping / jump-attacking; if cut short (hit in the air) drop to the ground quickly.
+    const h = heightAt(sim, sim.stateTick + a);
+    this.height = h > 0 || h >= this.height ? h : Math.max(0, this.height - CONFIG.character.fallSpeed * dt);
     this.root.position.set(lerp(sim.prevX, sim.x, a) + c.x, this.height, lerp(sim.prevZ, sim.z, a) + c.z);
     this.root.rotation.y = lerpAngle(sim.prevYaw, sim.yaw, a) + c.yaw;
 
@@ -194,6 +206,7 @@ export class FighterView {
     const charging = sim.state === 'attack' && sim.action.charge > 0 && !sim.action.chargeDone;
     this.updateOneShot(sim, sim.hitstop > 0 || charging ? 0 : alpha);
     this.updateLocomotion(dt, sim);
+    this.updateGuardLayer(dt, sim);
     this.mixer.update(dt);
 
     this.root.updateMatrixWorld(true);
@@ -256,6 +269,12 @@ export class FighterView {
         else if (air < J.airTicks) time = K.takeoff + (air / J.airTicks) * (K.land - K.takeoff);
         else time = K.land + Math.min(1, (air - J.airTicks) / J.landTicks) * (K.end - K.land);
         return want(C.clips.jump, time, null);
+      }
+      case 'guard': {
+        const g = sim.action;
+        if (g.blockstun <= 0) return null; // the guard layer handles the raised guard
+        // Deflect: a quick parry motion. Block: recoil.
+        return want(g.deflected ? C.clips.deflect : C.clips.blockHit, null, g.kbT / (g.kbT + g.blockstun));
       }
       case 'stagger':
         return want(sim.action.heavy ? C.clips.hitHeavy : C.clips.hitLight, null, t / sim.action.ticks);
@@ -346,16 +365,25 @@ export class FighterView {
     for (const key of LOCO_KEYS) this.loco[key].setEffectiveWeight(this.locoWeights[key] * scale);
   }
 
-  /** Brief flash when hit; F3 debug: blue during i-frames, gold during hyper armor. */
-  onHit() {
+  /** Upper-body guard pose while the guard is up (not during block recoil). */
+  updateGuardLayer(dt, sim) {
+    const up = sim.state === 'guard' && sim.action.blockstun <= 0 ? 1 : 0;
+    this.guardWeight += (up - this.guardWeight) * damp(CONFIG.character.guardBlendSharpness, dt);
+    this.guardAction.setEffectiveWeight(this.guardWeight < 0.01 ? 0 : this.guardWeight * GUARD_LAYER_WEIGHT);
+  }
+
+  /** Brief flash: red when hit, white on a deflect.
+   *  F3 debug: blue during i-frames, gold during hyper armor, cyan during the perfect-deflect window. */
+  onHit(color = 0xff2a10) {
     this.flash = 0.12;
+    this.flashColor = color;
   }
 
   updateEmissive(sim) {
     let color = 0x000000;
     let intensity = 0;
     if (this.flash > 0) {
-      color = 0xff2a10;
+      color = this.flashColor;
       intensity = (this.flash / 0.12) * 1.2;
     } else if (this.debugHighlight && sim.invulnerable) {
       color = 0x2244ff;
@@ -363,6 +391,9 @@ export class FighterView {
     } else if (this.debugHighlight && sim.hyperArmorActive) {
       color = 0xffaa00;
       intensity = 0.6;
+    } else if (this.debugHighlight && sim.deflecting) {
+      color = 0x40ffff;
+      intensity = 0.8;
     }
     for (const m of this.materials) {
       m.emissive.setHex(color);

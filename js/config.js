@@ -12,10 +12,11 @@ export const CONFIG = {
     runSpeed: 4.6,      // default movement speed (m/s)
     walkSpeed: 1.8,     // walk toggle speed (m/s)
     sprintSpeed: 6.8,   // hold Space while moving (m/s)
-    accel: 34,          // m/s² toward target velocity while input held
-    decel: 40,          // m/s² toward zero when input released
-    turnSpeed: 13,      // rad/s body rotation toward movement direction
-    lockTurnSpeed: 11,  // rad/s body rotation toward the lock-on target
+    accel: 50,          // m/s² toward target velocity while input held (full run in ~0.1 s)
+    decel: 55,          // m/s² toward zero when input released
+    turnSpeed: 16,      // rad/s body rotation toward movement direction
+    lockTurnSpeed: 13,  // rad/s body rotation toward the lock-on target
+    exitSpeedFrac: 0.8, // leaving a roll/attack/jump with a direction held starts at this × full speed
   },
 
   match: {
@@ -65,14 +66,14 @@ export const CONFIG = {
 
   dodge: {
     tapTicks: 14,     // Space released within this many ticks → dodge; held longer → sprint
-    bufferTicks: 12,  // a dodge pressed this early during recovery still comes out
+    bufferTicks: 16,  // an action pressed this early during recovery still comes out
     // Roll: Space tap with a direction.
     roll: {
       durationTicks: 38,   // total action length (0.63 s)
       moveTicks: 24,       // travel happens in the first 0.4 s (fast start, ease out)
       distance: 3.4,       // metres travelled
-      iframeStart: 2,      // invulnerable from tick 2 …
-      iframeEnd: 21,       // … until tick 21 (19 ticks ≈ 0.32 s of i-frames)
+      iframeStart: 1,      // invulnerable from tick 1 …
+      iframeEnd: 24,       // … until tick 24: covers the whole slide (23 ticks ≈ 0.38 s)
       cancelFromTick: 30,  // earliest tick another dodge can be chained
       attackCancelFromTick: 22, // earliest tick an attack can come out of the roll (roll punish)
       staminaCost: 16,
@@ -84,7 +85,7 @@ export const CONFIG = {
       moveTicks: 14,
       distance: 1.7,
       iframeStart: 1,
-      iframeEnd: 9,
+      iframeEnd: 12,
       cancelFromTick: 20,
       attackCancelFromTick: 14,
       staminaCost: 12,
@@ -102,6 +103,33 @@ export const CONFIG = {
     landCancelTicks: 4,  // rolls/attacks allowed this many ticks after touching down
     height: 0.9,         // peak height (m)
     staminaCost: 14,
+    airAttackFrom: 2,    // ticks after leaving the ground before a jump attack is possible
+    airAttackLeft: 6,    // …and at least this many air ticks must remain (else it comes out on landing)
+  },
+
+  // Guard / deflect (right mouse). Raising the guard opens a short PERFECT window:
+  // a hit inside it is deflected — no damage, and the attacker recoils long enough to be punished.
+  // A hit outside it is blocked: reduced damage, and it drains guard poise; at 0 the guard breaks
+  // into a long stun. Mashing the button shrinks the window.
+  guard: {
+    perfectTicks: 10,         // deflect window after raising the guard (0.17 s)
+    spamPerfectTicks: 4,      // window if the guard was raised again within spamTicks
+    spamTicks: 30,
+    minTicks: 12,             // a tap keeps the guard up this long (a tap = a deflect attempt)
+    arcDeg: 80,               // blocks hits within ±80° of facing; hits from behind land normally
+    moveSpeed: 2.0,           // m/s while guarding
+    chipDamageMul: 0.3,       // blocked hits deal 30 % damage
+    poiseMax: 120,            // guard poise; blocked hits drain it by their poise damage
+    poiseRegenDelayTicks: 60,
+    poiseRegenPerSec: 35,
+    blockstunMul: 0.5,        // blockstun = attack's staggerTicks × this
+    knockbackMul: 0.6,
+    deflectRecoverTicks: 6,   // defender's tiny recovery after a perfect deflect
+    deflectStunTicks: 44,     // attacker recoil after being deflected …
+    deflectStunHeavyExtra: 14, // … longer for heavy / jump attacks (bigger commitment)
+    deflectHitstopTicks: 6,
+    guardBreakTicks: 72,      // stun when guard poise runs out
+    staminaRegenMul: 0.5,     // stamina refills at half speed while guarding
   },
 
   lockOn: {
@@ -154,7 +182,10 @@ export const CONFIG = {
       dodgeBackward: 'Dodge_Backward',
       dodgeLeft: 'Dodge_Left',
       dodgeRight: 'Dodge_Right',
-      jump: 'Jump_Full_Short', // crouch → air → land; times below are its own key points (s)
+      jump: 'Jump_Full_Short',
+      guard: 'Blocking',       // upper body only, layered over walking
+      blockHit: 'Block_Hit',
+      deflect: 'Block_Attack', // crouch → air → land; times below are its own key points (s)
       hitLight: 'Hit_A',
       hitHeavy: 'Hit_B',
       death: 'Death_A',
@@ -168,6 +199,7 @@ export const CONFIG = {
     backAnimSpeed: 1.6,
     blendSharpness: 12,
     actionBlendSharpness: 30, // fade in/out speed for one-shot actions (rolls)
+    guardBlendSharpness: 28,  // how fast the guard pose comes up / goes down
   },
 
   graphics: {

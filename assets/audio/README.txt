@@ -12,7 +12,11 @@ Sound names (file name without extension):
   heavy_hit_greatsword    greatsword heavy hit
   swing_katana / heavy_swing_katana / hit_katana / heavy_hit_katana   katana equivalents
   roll                    dodge / backstep
-  jump / land             jump takeoff / touching down
+  jump / land             jump takeoff / touching down (also a jump attack's slam)
+  guard                   guard raised
+  block                   a hit blocked by the guard
+  deflect                 perfect deflect (the big "clang")
+  guard_break             guard broken: the defender is stunned
   death                   a fighter dies
 
 Round / match calls:

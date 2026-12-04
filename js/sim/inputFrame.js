@@ -11,6 +11,8 @@
 //   heavyPressed   edge: heavy attack
 //   heavyHeld      heavy button still held (charging)
 //   jumpPressed    edge: jump
+//   guardHeld      guard button held (raise / keep guard)
+//   guardPressed   edge: guard pressed (opens the perfect-deflect window)
 
 export function neutralInput(camYaw = 0) {
   return {
@@ -25,5 +27,7 @@ export function neutralInput(camYaw = 0) {
     heavyPressed: false,
     heavyHeld: false,
     jumpPressed: false,
+    guardHeld: false,
+    guardPressed: false,
   };
 }

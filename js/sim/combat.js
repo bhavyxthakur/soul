@@ -54,6 +54,7 @@ export function resolveHits(world) {
     for (const def of world.fighters) {
       if (def === atk || !def.alive || atk.action.hitIds.has(def.id)) continue;
       if (def.invulnerable) continue; // rolled through — may still be hit on a later active tick
+      // (a jump does NOT dodge: airborne fighters are hittable)
       // Snapshot the attack now: applying an earlier hit may stagger this attacker (trade).
       if (testHit(atk, def)) hits.push({ atk, def, action: atk.action, charge: atk.chargeRatio() });
     }
@@ -68,15 +69,19 @@ export function resolveHits(world) {
       staggerTicks: a.staggerTicks,
       knockback: a.knockback,
     };
+    const hpBefore = def.health;
     action.hitIds.add(def.id);
-    def.receiveHit(atk, hit, world);
-    atk.hitstop = Math.max(atk.hitstop, a.hitstopTicks);
-    def.hitstop = Math.max(def.hitstop, a.hitstopTicks);
+    // 'hit' | 'death' | 'block' | 'deflect' | 'guardBreak'
+    const outcome = def.receiveHit(atk, hit, world);
+    const guarded = outcome === 'block' || outcome === 'deflect' || outcome === 'guardBreak';
+    const stop = outcome === 'deflect' ? CONFIG.guard.deflectHitstopTicks : outcome === 'block' ? Math.ceil(a.hitstopTicks * 0.6) : a.hitstopTicks;
+    atk.hitstop = Math.max(atk.hitstop, stop);
+    def.hitstop = Math.max(def.hitstop, stop);
     world.emit({
-      type: 'hit',
+      type: guarded ? outcome : 'hit',
       attacker: atk.id,
       defender: def.id,
-      damage: hit.damage,
+      damage: hpBefore - def.health,
       weapon: atk.weapon.id,
       attack: action.name,
       heavy: hit.poiseDamage >= CONFIG.fighter.heavyStaggerPoise,

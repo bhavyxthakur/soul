@@ -70,6 +70,11 @@ html, body {
 .stat-bar.hp .fill { background: linear-gradient(#a3242a, #6b1116); }
 .stat-bar.st .fill { background: linear-gradient(#4f8a3c, #2b5520); }
 .stat-bar.st.empty { border-color: rgba(200, 60, 50, 0.8); }
+/* Guard poise: shows while guarding or recovering; runs out → guard break */
+.stat-bar.gp { width: min(200px, 26vw); height: 5px; margin-top: 4px; }
+.stat-bar.gp .fill { background: linear-gradient(#e0c070, #9a7a30); }
+.stat-bar.gp.low .fill { background: linear-gradient(#ff8a40, #b04010); }
+.stat-bar.enemy-gp { width: 40%; margin: 4px auto 0; }
 
 #lock-dot {
   position: absolute;
@@ -363,3 +368,6 @@ button.small { font-size: 12px; padding: 4px 12px; }
   #match-hud { top: 62px; width: min(560px, 86vw); }
 }
 .results-score b { font-size: 34px; font-weight: 400; color: #f0e2b8; letter-spacing: 0.15em; }
+
+/* Title screen ownership notice */
+.copyright { margin-top: 22px; font-size: 11px; letter-spacing: 0.14em; color: rgba(224, 214, 189, 0.45); text-align: center; }

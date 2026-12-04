@@ -85,6 +85,10 @@ export class Hud {
     this.enemyHp = new HealthBar('enemy-fill', 'enemy-chip');
     this.stFill = document.getElementById('st-fill');
     this.stBar = document.getElementById('st-bar');
+    this.gpBar = document.getElementById('gp-bar');
+    this.gpFill = document.getElementById('gp-fill');
+    this.enemyGp = document.getElementById('enemy-gp');
+    this.enemyGpFill = document.getElementById('enemy-gp-fill');
     this.enemy = document.getElementById('enemy');
     this.enemyName = document.getElementById('enemy-name');
     this.lockDot = document.getElementById('lock-dot');
@@ -136,16 +140,28 @@ export class Hud {
     this.announceText.style.animation = '';
   }
 
+  /** Guard poise bar: visible while guarding or while it is still refilling. */
+  updateGuardBar(bar, fill, sim) {
+    const ratio = sim.guardPoise / CONFIG.guard.poiseMax;
+    const show = sim.state === 'guard' || ratio < 0.999;
+    if (bar.hidden === show) bar.hidden = !show;
+    if (!show) return;
+    setWidth(fill, ratio);
+    bar.classList.toggle('low', ratio < 0.35);
+  }
+
   update(dt, player, opponent, camera, lockTargetPosition) {
     const maxHp = CONFIG.fighter.maxHealth;
     this.hp.update(dt, player.health / maxHp);
     setWidth(this.stFill, player.stamina / CONFIG.stamina.max);
     this.stBar.classList.toggle('empty', player.stamina <= 0);
+    this.updateGuardBar(this.gpBar, this.gpFill, player);
 
     this.enemy.hidden = !opponent;
     if (opponent) {
       setText(this.enemyName, opponent.name);
       this.enemyHp.update(dt, opponent.sim.health / maxHp);
+      this.updateGuardBar(this.enemyGp, this.enemyGpFill, opponent.sim);
     }
 
     if (lockTargetPosition) {

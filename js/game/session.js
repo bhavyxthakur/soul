@@ -89,6 +89,12 @@ export class Session {
         vfx.hit(e, this.views.get(e.attacker).position);
         this.views.get(e.defender).onHit();
         if (e.attacker === this.local.id || e.defender === this.local.id) this.tpCamera.shake(e.heavy ? 0.09 : 0.05);
+      } else if (e.type === 'block' || e.type === 'deflect' || e.type === 'guardBreak') {
+        vfx.guard(e, this.views.get(e.attacker).position, e.type);
+        if (e.type === 'deflect') this.views.get(e.attacker).onHit(0xfff2c0); // the deflected attacker flashes
+        if (e.type === 'guardBreak') this.views.get(e.defender).onHit(0xffc040);
+        const mine = e.attacker === this.local.id || e.defender === this.local.id;
+        if (mine) this.tpCamera.shake(e.type === 'block' ? 0.03 : e.type === 'deflect' ? 0.07 : 0.1);
       } else if (e.type === 'death') {
         this.tpCamera.shake(0.14); // knockout
       }
@@ -99,7 +105,7 @@ export class Session {
     this.tpCamera.lockTarget = lockView ? lockView.position : null;
     this.tpCamera.update(dt, this.views.get(this.local.id).position, arena.cameraBlockers);
 
-    const opponentName = this.mode === 'training' ? `Training Dummy — ${this.remote.weapon.name}` : this.players[this.remoteIndex].name;
+    const opponentName = this.mode === 'training' ? `Training Dummy — ${this.remote.weapon.name} · ${this.dummyBrain.mode} (N)` : this.players[this.remoteIndex].name;
     this.hud.update(dt, this.local, { name: opponentName, sim: this.remote }, this.ctx.camera, this.tpCamera.lockTarget);
     this.hud.updateMatch(this.resultsShown ? null : this.world.match, this.localIndex, this.players.map((p) => p.name), this.lobby?.rtt);
 

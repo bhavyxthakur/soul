@@ -38,9 +38,9 @@ for (const a of ids) for (const d of ids) {
   }
 }
 
-console.log('\n== ROLL PUNISH ==  (defender rolls through the swing on reaction, then attacks out of the roll)');
+console.log('\n== ROLL PUNISH ==  (defender rolls through the swing on reaction, then roll-attacks)');
 for (const a of ids) for (const d of ids) {
-  const fastest = WEAPONS[d].attacks.light1.startup;
+  const fastest = (WEAPONS[d].attacks.rollLight ?? WEAPONS[d].attacks.light1).startup;
   for (const [name, atk] of Object.entries(WEAPONS[a].attacks)) {
     const rollStart = atk.startup - R.iframeStart; // perfectly timed: i-frames begin with active frames
     const covered = R.iframeEnd - R.iframeStart >= atk.active;
@@ -50,6 +50,30 @@ for (const a of ids) for (const d of ids) {
     // Timing leniency: how many ticks early/late the roll can be and still avoid all active frames.
     const leniency = (R.iframeEnd - R.iframeStart) - atk.active;
     console.log(`${a} ${name.padEnd(7)} rolled by ${d.padEnd(10)}: i-frames cover ${covered ? 'yes' : 'NO'}, roll leniency ${pad(leniency, 3)}, punish margin ${pad(margin, 4)} ${margin > 0 ? 'PUNISHABLE' : 'safe'}`);
+  }
+}
+
+const G = CONFIG.guard;
+console.log('\n== DEFLECT PUNISH ==  (perfect deflect: can the defender\'s light land before the attacker recovers?)');
+for (const a of ids) for (const d of ids) {
+  const fastest = WEAPONS[d].attacks.light1.startup;
+  for (const [name, atk] of Object.entries(WEAPONS[a].attacks)) {
+    const big = name === 'heavy' || atk.air;
+    const stun = G.deflectStunTicks + (big ? G.deflectStunHeavyExtra : 0);
+    const margin = stun - (G.deflectRecoverTicks + fastest);
+    console.log(`${a} ${name.padEnd(11)} deflected by ${d.padEnd(10)}: punish margin ${pad(margin, 4)} ${margin > 0 ? 'PUNISHABLE' : 'safe'}`);
+  }
+}
+
+console.log('\n== ON BLOCK ==  (late guard: chip damage, guard poise, who acts first)');
+console.log(`chip ${G.chipDamageMul * 100}% · guard poise ${G.poiseMax} · guard break stun ${G.guardBreakTicks}`);
+for (const a of ids) {
+  for (const [name, atk] of Object.entries(WEAPONS[a].attacks)) {
+    const blockstun = Math.max(1, Math.round(atk.staggerTicks * G.blockstunMul));
+    const attackerFree = Math.min(atk.comboFrom, atk.dodgeCancelFrom) - atk.startup; // ticks after contact
+    const adv = blockstun - attackerFree; // attacker's frame advantage: − = defender acts first
+    const hitsToBreak = Math.ceil(G.poiseMax / atk.poiseDamage);
+    console.log(`${a.padEnd(10)} ${name.padEnd(11)} chip ${pad(Math.round(atk.damage * G.chipDamageMul), 4)}  breaks guard in ${hitsToBreak} hit(s)  on block ${pad(adv > 0 ? '+' + adv : adv, 4)} ${adv < 0 ? '(defender acts first)' : '(attacker keeps pressure)'}`);
   }
 }
 

@@ -22,11 +22,12 @@ your opponent rather than mashing buttons.
 - 🗡️ **Two weapons, two playstyles**
   - **Ashen Greatsword:** slow, brutal, with hyper armor that lets you swing through hits.
   - **Moonless Katana:** fast, precise and relentless.
-- 🌀 **Soulslike combat:** light combos, chargeable heavy attacks, rolls with invincibility frames, a backstep, sprint, jump, lock-on and stamina.
+- 🌀 **Soulslike combat:** light combos, chargeable heavy attacks, running attacks, roll attacks, jump attacks, rolls with invincibility frames, a backstep, sprint, lock-on and stamina.
+- 🛡️ **Guard & deflect:** tap guard right before a hit to **deflect** it and leave the attacker open. Guard too late and you only **block**: you take some damage, and your guard can break.
 - 🌐 **Online with a friend:** host a room, share a link, play. The connection runs directly between your two browsers.
 - ⚡ **Rollback netcode:** the same technique fighting games use, so the game stays responsive even with some lag.
 - 🏆 **Ranked-style matches:** single round, best of 3 or best of 5, with a round timer, announcer calls and instant rematches.
-- 🎯 **Training ground:** practise against a dummy that can idle, strafe, roll or attack.
+- 🎯 **Training ground:** practise against a dummy that can idle, strafe, roll, attack, guard or deflect.
 - ⌨️ **Fully rebindable controls.**
 
 ---
@@ -56,7 +57,8 @@ When the match ends, click **Rematch** to go again, or **Back to Lobby** to swit
 | **Shift + Left Click** | Heavy attack (hold to charge) |
 | **Space** (tap) | Roll (backstep if no direction is held) |
 | **Space** (hold) | Sprint |
-| **F** | Jump |
+| **F** | Jump (attack in the air for a jump attack) |
+| **Right Click** | Guard (hold) / Deflect (tap just before a hit) |
 | **Q** / **Middle Click** | Lock on to your opponent |
 | **C** | Toggle walk |
 | **Esc** | Menu / release the mouse |
@@ -71,23 +73,22 @@ and change any of them. Each action has two slots, and every key and mouse butto
 - **Win a round** by knocking out your opponent. If the **90-second** timer runs out, the fighter with more health wins.
 - **Win the match** by taking the most rounds (for example, 2 out of 3).
 - **Stamina** is everything. Attacking, rolling, jumping and sprinting all drain it. Run out and you're open.
-- **Rolls** make you briefly invincible. Time them right and you go straight through an attack.
-- **Greatsword heavies** have *hyper armor*: they can't be interrupted by light hits.
+- **Rolls** make you invincible for most of the roll. Time them right and you go straight through an attack.
+- **Deflect:** tap guard just before a blow lands. You take no damage and the attacker staggers back, wide open for a punish. Mashing the button shrinks the timing window.
+- **Block:** a guard raised too early only blocks. You take 30% damage and your **guard poise** (the gold bar) drains. When it runs out, your guard breaks and you're stunned.
+- **Jump attacks** hit hard and crush guards: a greatsword jump heavy breaks a full guard in one blow.
+- **Running and rolling attacks:** attack while sprinting for a lunging strike, or attack out of a roll for a quick counter.
+- **Greatsword attacks** have *hyper armor*: they can't be interrupted by light hits, but a deflect still stops them.
 
 ---
 
-## 🛠️ Run it yourself
+## 🔒 License
 
-The game is a plain static website with no build step and no installs.
+**© 2026 bhavyxthakur. All rights reserved.**
 
-```bash
-python -m http.server 8000
-```
-Then open **http://localhost:8000**.
-
-**Deploying:** import this repository into [Vercel](https://vercel.com) with the Framework Preset set to **Other**, then click **Deploy**. After each update, both players should refresh the page.
-
-**Adding sounds:** the game ships silent but has hooks ready for sounds. Drop your audio files into `assets/audio/` and list them in `assets/audio/sounds.json`. The sound names are listed in `assets/audio/README.txt`.
+This is **not** open source. You're welcome to **play** the game on its official site, but copying,
+modifying, re-hosting or redistributing any part of it without written permission is prohibited.
+See [LICENSE](LICENSE). Third-party assets and libraries keep their own licenses (see [CREDITS.md](CREDITS.md)).
 
 ---
 
@@ -118,3 +119,7 @@ tools/balance.mjs     weapon balance report (node tools/balance.mjs)
 assets/               models, textures, sky, your sounds
 ```
 </details>
+
+---
+
+<div align="center"><sub>© 2026 bhavyxthakur · All rights reserved</sub></div>

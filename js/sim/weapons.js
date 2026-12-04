@@ -2,6 +2,9 @@
 // All timings are in simulation ticks (60/s). Run `node tools/balance.mjs` after
 // changing anything here to see frame advantage, punish windows and DPS.
 //
+// Attack names: light1… (light combo), heavy, sprintLight (light while sprinting),
+// rollLight (light out of a roll/backstep), jumpLight / jumpHeavy (in the air).
+//
 // Weapon fields
 //   mobility: { speedMul, rollDistanceMul }   movement / roll distance multipliers
 //   idleClip                                  stance animation while standing
@@ -24,6 +27,7 @@
 //   dodgeCancelFrom               earliest tick a dodge can cancel recovery
 //   next                          attack that a follow-up light press chains into
 //   charge: { holdTick, maxTicks, damageMul, poiseMul }  hold heavy to charge (heavy only)
+//   air                           jump attack: starts in the air and slams down by the first active tick
 //   anim: { clip, contact: [start, end] }  presentation only: clip + seconds where the blade
 //                                 is moving fastest (measured from the animation); the view
 //                                 warps the clip so this aligns with the active ticks.
@@ -75,6 +79,57 @@ export const WEAPONS = {
         comboFrom: 76, dodgeCancelFrom: 91,
         next: 'light1',
         charge: { holdTick: 26, maxTicks: 40, damageMul: 1.45, poiseMul: 1.4 },
+        anim: { clip: '2H_Melee_Attack_Chop', contact: [0.72, 0.87] },
+      },
+      // Running attack: long lunging slash.
+      sprintLight: {
+        startup: 24, active: 6, recovery: 40,
+        damage: 160, poiseDamage: 70, staminaCost: 24,
+        staggerTicks: 38, knockback: 0.6, hitstopTicks: 7,
+        reach: 2.8, innerRadius: 0.2, arc: [60, -40],
+        lunge: { distance: 2.2, from: 0, to: 30 },
+        trackingTicks: 14, trackingSpeed: 4,
+        hyperArmor: { from: 8, to: 30, poise: 45 },
+        comboFrom: 52, dodgeCancelFrom: 64,
+        next: 'light2',
+        anim: { clip: '2H_Melee_Attack_Slice', contact: [0.36, 0.44] },
+      },
+      // Out of a roll: quicker than a normal light — the roll punish.
+      rollLight: {
+        startup: 22, active: 6, recovery: 36,
+        damage: 130, poiseDamage: 50, staminaCost: 20,
+        staggerTicks: 32, knockback: 0.45, hitstopTicks: 6,
+        reach: 2.6, innerRadius: 0.2, arc: [70, -40],
+        lunge: { distance: 1.0, from: 0, to: 24 },
+        trackingTicks: 16, trackingSpeed: 4.5,
+        hyperArmor: { from: 10, to: 28, poise: 40 },
+        comboFrom: 48, dodgeCancelFrom: 60,
+        next: 'light2',
+        anim: { clip: '2H_Melee_Attack_Slice', contact: [0.36, 0.44] },
+      },
+      // Jump attacks: crushing overhead slams, huge poise damage (guard breakers).
+      jumpLight: {
+        air: true,
+        startup: 20, active: 6, recovery: 40,
+        damage: 175, poiseDamage: 90, staminaCost: 26,
+        staggerTicks: 42, knockback: 0.7, hitstopTicks: 8,
+        reach: 2.6, innerRadius: 0, arc: [25, -25],
+        trackingTicks: 12, trackingSpeed: 4,
+        hyperArmor: { from: 0, to: 26, poise: 60 },
+        comboFrom: 56, dodgeCancelFrom: 66,
+        next: 'light1',
+        anim: { clip: '2H_Melee_Attack_Chop', contact: [0.72, 0.87] },
+      },
+      jumpHeavy: {
+        air: true,
+        startup: 26, active: 7, recovery: 48,
+        damage: 260, poiseDamage: 130, staminaCost: 36,
+        staggerTicks: 56, knockback: 1.0, hitstopTicks: 10,
+        reach: 2.8, innerRadius: 0, arc: [30, -30],
+        trackingTicks: 16, trackingSpeed: 3.5,
+        hyperArmor: { from: 0, to: 33, poise: 90 },
+        comboFrom: 70, dodgeCancelFrom: 82,
+        next: 'light1',
         anim: { clip: '2H_Melee_Attack_Chop', contact: [0.72, 0.87] },
       },
     },
@@ -134,6 +189,52 @@ export const WEAPONS = {
         comboFrom: 50, dodgeCancelFrom: 60, // lunging thrust: big commitment on whiff
         next: 'light1',
         charge: { holdTick: 16, maxTicks: 30, damageMul: 1.35, poiseMul: 1.3 },
+        anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
+      },
+      // Running attack: dashing thrust.
+      sprintLight: {
+        startup: 14, active: 5, recovery: 24,
+        damage: 90, poiseDamage: 36, staminaCost: 14,
+        staggerTicks: 26, knockback: 0.4, hitstopTicks: 4,
+        reach: 2.15, innerRadius: 0.2, arc: [10, -10],
+        lunge: { distance: 2.0, from: 0, to: 18 },
+        trackingTicks: 8, trackingSpeed: 6,
+        comboFrom: 30, dodgeCancelFrom: 34,
+        next: 'light2',
+        anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
+      },
+      rollLight: {
+        startup: 11, active: 5, recovery: 20,
+        damage: 70, poiseDamage: 28, staminaCost: 12,
+        staggerTicks: 22, knockback: 0.25, hitstopTicks: 3,
+        reach: 2.05, innerRadius: 0.2, arc: [40, -50],
+        lunge: { distance: 0.7, from: 0, to: 14 },
+        trackingTicks: 10, trackingSpeed: 7,
+        comboFrom: 26, dodgeCancelFrom: 28,
+        next: 'light2',
+        anim: { clip: '1H_Melee_Attack_Slice_Horizontal', contact: [0.22, 0.31] },
+      },
+      jumpLight: {
+        air: true,
+        startup: 14, active: 5, recovery: 26,
+        damage: 100, poiseDamage: 60, staminaCost: 16,
+        staggerTicks: 30, knockback: 0.4, hitstopTicks: 5,
+        reach: 2.1, innerRadius: 0, arc: [20, -30],
+        trackingTicks: 10, trackingSpeed: 6,
+        comboFrom: 34, dodgeCancelFrom: 38,
+        next: 'light1',
+        anim: { clip: '1H_Melee_Attack_Chop', contact: [0.52, 0.61] },
+      },
+      // Plunging thrust.
+      jumpHeavy: {
+        air: true,
+        startup: 20, active: 5, recovery: 34,
+        damage: 150, poiseDamage: 85, staminaCost: 24,
+        staggerTicks: 38, knockback: 0.7, hitstopTicks: 7,
+        reach: 2.3, innerRadius: 0, arc: [10, -10],
+        trackingTicks: 14, trackingSpeed: 5,
+        comboFrom: 48, dodgeCancelFrom: 54,
+        next: 'light1',
         anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
       },
     },

@@ -1,3 +1,4 @@
+// Soulslike Arena — © 2026 bhavyxthakur. All rights reserved. See LICENSE.
 // App entry: renderer, persistent arena, menus, and switching between the
 // menu backdrop, training sessions and online duels.
 
@@ -95,7 +96,7 @@ function renderControlsHint() {
   const moveText = move.every((m) => m.length === 1) ? move.join('') : move.join(' ');
   $('controls').textContent =
     `${moveText} Move · Mouse Camera · ${b('light')} Light · ${b('heavy')} Heavy (hold to charge) · ` +
-    `${b('dodge')} tap Roll / hold Sprint · ${b('jump')} Jump · ${b('lockOn')} Lock-on · ${b('walk')} Walk · F3 Debug · Esc Menu`;
+    `${b('dodge')} tap Roll / hold Sprint · ${b('jump')} Jump · ${b('guard')} Guard (tap to Deflect) · ${b('lockOn')} Lock-on · ${b('walk')} Walk · F3 Debug · Esc Menu`;
 }
 renderControlsHint();
 bindings.on('change', () => {

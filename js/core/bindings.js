@@ -19,6 +19,7 @@ export const ACTIONS = [
   ['heavy', 'Heavy attack (hold to charge)'],
   ['dodge', 'Roll (tap) / Sprint (hold)'],
   ['jump', 'Jump'],
+  ['guard', 'Guard / Deflect (tap just before a hit)'],
   ['lockOn', 'Lock-on'],
   ['walk', 'Walk toggle'],
 ];
@@ -32,6 +33,7 @@ export const DEFAULT_BINDINGS = {
   heavy: ['Shift+Mouse0', null],
   dodge: ['Space', null],
   jump: ['KeyF', null],
+  guard: ['Mouse2', null],
   lockOn: ['KeyQ', 'Mouse1'],
   walk: ['KeyC', null],
 };
@@ -97,10 +99,15 @@ export class Bindings extends Emitter {
     this.map = cloneDefaults();
     try {
       const saved = JSON.parse(store.get(STORE_KEY));
+      const fresh = []; // actions added after the bindings were saved keep their defaults…
       for (const [action] of ACTIONS) {
         const s = saved?.[action];
         if (Array.isArray(s) && s.length === 2) this.map[action] = s.map((c) => (typeof c === 'string' && c ? c : null));
+        else fresh.push(action);
       }
+      // …unless the player already uses that key for something else.
+      const used = new Set(ACTIONS.filter(([a]) => !fresh.includes(a)).flatMap(([a]) => this.map[a]));
+      for (const a of fresh) this.map[a] = this.map[a].map((c) => (used.has(c) ? null : c));
     } catch {
       /* corrupt storage → defaults */
     }

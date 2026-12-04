@@ -96,6 +96,20 @@ export class Vfx {
     this.flashPeak = event.heavy ? 40 : 22;
   }
 
+  /**
+   * Blade meets guard: sparks only, no blood.
+   * kind 'block' (small), 'deflect' (bright clang), 'guardBreak' (big burst).
+   */
+  guard(event, attackerPos, kind) {
+    _dir.set(attackerPos.x - event.defX, 0.5, attackerPos.z - event.defZ).normalize(); // sparks fly back at the attacker
+    _origin.set(event.defX, 1.25, event.defZ).addScaledVector(_dir, 0.45);
+    const s = kind === 'deflect' ? 2.2 : kind === 'guardBreak' ? 1.8 : 1;
+    this.sparks.burst(_origin, _dir, Math.round(26 * s), 4.5 * Math.sqrt(s), kind === 'deflect' ? 2.4 : 1.8, 0.3 + 0.1 * s);
+    this.flash.position.copy(_origin);
+    this.flashTime = 0.1;
+    this.flashPeak = kind === 'deflect' ? 70 : kind === 'guardBreak' ? 45 : 16;
+  }
+
   dispose() {
     for (const o of [this.sparks.points, this.blood.points, this.flash]) o.removeFromParent();
   }

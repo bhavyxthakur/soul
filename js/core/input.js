@@ -118,11 +118,12 @@ export class Input {
    */
   sampleFrame(camYaw) {
     if (!this.locked) {
-      for (const a of ['dodge', 'lockOn', 'walk', 'light', 'heavy', 'jump']) this.consumePressed(a);
+      for (const a of ['dodge', 'lockOn', 'walk', 'light', 'heavy', 'jump', 'guard']) this.consumePressed(a);
       return neutralInput(camYaw);
     }
     // A tap shorter than one tick still registers: pressed counts as held for that tick.
     const dodgeTapped = this.consumePressed('dodge');
+    const guardTapped = this.consumePressed('guard');
     return {
       moveX: (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0),
       moveY: (this.held('forward') ? 1 : 0) - (this.held('back') ? 1 : 0),
@@ -135,6 +136,8 @@ export class Input {
       heavyPressed: this.consumePressed('heavy'),
       heavyHeld: this.held('heavy'),
       jumpPressed: this.consumePressed('jump'),
+      guardHeld: guardTapped || this.held('guard'),
+      guardPressed: guardTapped,
     };
   }
 }
