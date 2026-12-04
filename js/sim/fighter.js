@@ -5,6 +5,7 @@
 //   locomotion  idle / walk / run / sprint (optionally locked on)
 //   roll        directional dodge with i-frames
 //   backstep    dodge with no direction held
+//   jump        takeoff → air (keeps its starting momentum) → landing
 //   attack      committed swing: startup → active (can hit) → recovery
 //   stagger     hit reaction, cannot act
 //   dead
@@ -25,7 +26,14 @@ import { WEAPONS, attackTotalTicks } from './weapons.js';
 
 const easeOut = (t) => 1 - (1 - t) * (1 - t);
 const clamp01 = (t) => Math.min(Math.max(t, 0), 1);
-const ACTIONS = new Set(['dodge', 'light', 'heavy']);
+const ACTIONS = new Set(['dodge', 'light', 'heavy', 'jump']);
+
+/** Height above the ground at (fractional) jump tick t. Shared by sim and view. */
+export function jumpHeight(t) {
+  const J = CONFIG.jump;
+  const u = (t - J.takeoffTicks) / J.airTicks;
+  return u > 0 && u < 1 ? 4 * J.height * u * (1 - u) : 0;
+}
 
 export class FighterSim {
   constructor({ id, x = 0, z = 0, yaw = 0, weaponId = 'greatsword' }) {
@@ -86,6 +94,10 @@ export class FighterSim {
   }
 
   /** Current attack phase: 'startup' | 'active' | 'recovery' | null */
+  get airborne() {
+    return this.state === 'jump' && jumpHeight(this.stateTick) > 0;
+  }
+
   get attackPhase() {
     if (this.state !== 'attack') return null;
     const a = this.action.def;
@@ -132,6 +144,7 @@ export class FighterSim {
       case 'roll':
       case 'backstep': this.tickDodge(); break;
       case 'attack': this.tickAttack(input, dt, world); break;
+      case 'jump': this.tickJump(dt, world); break;
       case 'stagger': this.tickStagger(); break;
     }
 
@@ -149,6 +162,7 @@ export class FighterSim {
 
     if (input.lightPressed) this.buffer('light');
     if (input.heavyPressed) this.buffer('heavy');
+    if (input.jumpPressed) this.buffer('jump');
   }
 
   releaseDodge() {
@@ -168,6 +182,7 @@ export class FighterSim {
     if (this.canAct(b.type)) {
       this.buffered = null;
       if (b.type === 'dodge') this.startDodge(move, world);
+      else if (b.type === 'jump') this.startJump(move, world);
       else this.startAttack(b.type, move, world);
     } else if (--b.ticksLeft <= 0) {
       this.buffered = null;
@@ -177,11 +192,16 @@ export class FighterSim {
   canAct(type) {
     if (this.stamina <= 0) return false; // souls rule: any stamina > 0 lets you act
     const t = this.stateTick;
+    const evasive = type === 'dodge' || type === 'jump'; // a jump cancels like a roll
     switch (this.state) {
       case 'locomotion': return true;
       case 'roll':
-      case 'backstep': return t >= (type === 'dodge' ? this.action.def.cancelFromTick : this.action.def.attackCancelFromTick);
-      case 'attack': return t >= (type === 'dodge' ? this.action.def.dodgeCancelFrom : this.action.def.comboFrom);
+      case 'backstep': return t >= (evasive ? this.action.def.cancelFromTick : this.action.def.attackCancelFromTick);
+      case 'attack': return t >= (evasive ? this.action.def.dodgeCancelFrom : this.action.def.comboFrom);
+      case 'jump': {
+        const J = CONFIG.jump;
+        return t >= J.takeoffTicks + J.airTicks + J.landCancelTicks;
+      }
       default: return false; // stagger, dead
     }
   }
@@ -244,6 +264,30 @@ export class FighterSim {
     const step = (easeOut(clamp01(t / span)) - easeOut(clamp01((t - 1) / span))) * distance;
     this.moveBy(dirX * step, dirZ * step);
     if (t >= def.durationTicks) this.toLocomotion();
+  }
+
+  // ── Jump ──────────────────────────────────────────────────────────────────
+  startJump(move, world) {
+    const P = CONFIG.player;
+    // Momentum: the speed you were moving at (sprint jumps go further), in the held direction.
+    const speed = move.active ? (this.sprinting ? P.sprintSpeed : this.walking ? P.walkSpeed : P.runSpeed) * this.weapon.mobility.speedMul : 0;
+    if (move.active && this.lockTargetId === null) this.yaw = Math.atan2(move.x, move.z);
+    this.spendStamina(CONFIG.jump.staminaCost);
+    this.sprinting = false;
+    this.vx = this.vz = 0;
+    this.setState('jump', { jvx: move.x * speed, jvz: move.z * speed });
+    world.emit({ type: 'jump', id: this.id });
+  }
+
+  tickJump(dt, world) {
+    const J = CONFIG.jump;
+    const t = this.stateTick;
+    const landAt = J.takeoffTicks + J.airTicks;
+    if (t <= landAt) this.moveBy(this.action.jvx * dt, this.action.jvz * dt);
+    else this.vx = this.vz = 0;
+    if (this.lockTargetId !== null) this.faceTarget(world, CONFIG.player.lockTurnSpeed * dt);
+    if (t === landAt) world.emit({ type: 'land', id: this.id });
+    if (t >= landAt + J.landTicks) this.toLocomotion();
   }
 
   // ── Attack ────────────────────────────────────────────────────────────────

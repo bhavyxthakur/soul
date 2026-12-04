@@ -10,6 +10,7 @@
 //   lightPressed   edge: light attack
 //   heavyPressed   edge: heavy attack
 //   heavyHeld      heavy button still held (charging)
+//   jumpPressed    edge: jump
 
 export function neutralInput(camYaw = 0) {
   return {
@@ -23,5 +24,6 @@ export function neutralInput(camYaw = 0) {
     lightPressed: false,
     heavyPressed: false,
     heavyHeld: false,
+    jumpPressed: false,
   };
 }

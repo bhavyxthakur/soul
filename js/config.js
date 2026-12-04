@@ -92,6 +92,18 @@ export const CONFIG = {
     },
   },
 
+  // Jump: keeps the run/sprint momentum it started with (no air control).
+  // No i-frames: a jump is mobility, not a dodge. Rolls/attacks pressed in the air
+  // come out on landing (buffered).
+  jump: {
+    takeoffTicks: 5,     // crouch before leaving the ground
+    airTicks: 32,        // time in the air (0.53 s)
+    landTicks: 12,       // landing recovery
+    landCancelTicks: 4,  // rolls/attacks allowed this many ticks after touching down
+    height: 0.9,         // peak height (m)
+    staminaCost: 14,
+  },
+
   lockOn: {
     range: 18,        // max distance to acquire a target
     breakRange: 24,   // lock releases beyond this distance
@@ -142,10 +154,13 @@ export const CONFIG = {
       dodgeBackward: 'Dodge_Backward',
       dodgeLeft: 'Dodge_Left',
       dodgeRight: 'Dodge_Right',
+      jump: 'Jump_Full_Short', // crouch → air → land; times below are its own key points (s)
       hitLight: 'Hit_A',
       hitHeavy: 'Hit_B',
       death: 'Death_A',
     },
+    jumpClipTimes: { takeoff: 0.3, land: 0.62, end: 1.0 },
+    fallSpeed: 6, // m/s the model drops when a jump is interrupted
     // Speed (m/s) at which each locomotion clip looks correct at timeScale 1.
     walkAnimSpeed: 1.9,
     runAnimSpeed: 5.2,

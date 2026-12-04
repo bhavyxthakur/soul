@@ -3,6 +3,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CONFIG } from '../config.js';
 import { damp, lerp, lerpAngle, wrapAngle } from '../core/math.js';
 import { sweptSlice } from '../sim/combat.js';
+import { jumpHeight } from '../sim/fighter.js';
 import { WEAPON_MODELS } from './weaponModels.js';
 import { WEAPONS } from '../sim/weapons.js';
 import { WeaponTrail } from './weaponTrail.js';
@@ -113,6 +114,7 @@ export class FighterView {
     this.debugHighlight = false;
     this.flash = 0;
     this.correction = { x: 0, z: 0, yaw: 0 }; // rollback correction still being blended out
+    this.height = 0; // shown height above the ground (jumps)
 
     // F3 debug: hit sector on the ground during active frames.
     this.debugArc = new THREE.Mesh(
@@ -182,7 +184,10 @@ export class FighterView {
     c.x *= k;
     c.z *= k;
     c.yaw *= k;
-    this.root.position.set(lerp(sim.prevX, sim.x, a) + c.x, 0, lerp(sim.prevZ, sim.z, a) + c.z);
+    // Height: exact while jumping; if a jump is cut short (hit in the air) drop to the ground quickly.
+    const h = sim.state === 'jump' ? jumpHeight(sim.stateTick + a) : 0;
+    this.height = sim.state === 'jump' || h >= this.height ? h : Math.max(0, this.height - CONFIG.character.fallSpeed * dt);
+    this.root.position.set(lerp(sim.prevX, sim.x, a) + c.x, this.height, lerp(sim.prevZ, sim.z, a) + c.z);
     this.root.rotation.y = lerpAngle(sim.prevYaw, sim.yaw, a) + c.yaw;
 
     // Frozen pose during hitstop and while a heavy is held at its charge pose (stateTick is pinned).
@@ -240,6 +245,17 @@ export class FighterView {
         else if (t < d.startup + d.active) time = c0 + ((t - d.startup) / d.active) * (c1 - c0);
         else time = c1 + Math.min(1, (t - d.startup - d.active) / d.recovery) * (dur - c1);
         return want(d.anim.clip, time, null);
+      }
+      case 'jump': {
+        // Piecewise warp onto the clip's own crouch / air / landing points.
+        const J = CONFIG.jump;
+        const K = C.jumpClipTimes;
+        const air = t - J.takeoffTicks;
+        let time;
+        if (air < 0) time = (t / J.takeoffTicks) * K.takeoff;
+        else if (air < J.airTicks) time = K.takeoff + (air / J.airTicks) * (K.land - K.takeoff);
+        else time = K.land + Math.min(1, (air - J.airTicks) / J.landTicks) * (K.end - K.land);
+        return want(C.clips.jump, time, null);
       }
       case 'stagger':
         return want(sim.action.heavy ? C.clips.hitHeavy : C.clips.hitLight, null, t / sim.action.ticks);

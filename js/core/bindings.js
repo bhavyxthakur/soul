@@ -18,6 +18,7 @@ export const ACTIONS = [
   ['light', 'Light attack'],
   ['heavy', 'Heavy attack (hold to charge)'],
   ['dodge', 'Roll (tap) / Sprint (hold)'],
+  ['jump', 'Jump'],
   ['lockOn', 'Lock-on'],
   ['walk', 'Walk toggle'],
 ];
@@ -30,6 +31,7 @@ export const DEFAULT_BINDINGS = {
   light: ['Mouse0', null],
   heavy: ['Shift+Mouse0', null],
   dodge: ['Space', null],
+  jump: ['KeyF', null],
   lockOn: ['KeyQ', 'Mouse1'],
   walk: ['KeyC', null],
 };

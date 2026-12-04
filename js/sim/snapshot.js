@@ -29,6 +29,7 @@ function loadAction(f, a) {
   if (!a) return null;
   const out = { ...a };
   if (f.state === 'roll' || f.state === 'backstep') out.def = CONFIG.dodge[f.state === 'roll' ? 'roll' : 'backstep'];
+  else if (f.state === 'jump') out.def = CONFIG.jump;
   else if (f.state === 'attack') {
     out.def = f.weapon.attacks[a.name];
     out.hitIds = new Set(a.hitIds);
@@ -49,7 +50,7 @@ export function loadFighter(f, s) {
   f.buffered = s.buffered ? { ...s.buffered } : null;
 }
 
-const STATES = new Set(['locomotion', 'roll', 'backstep', 'attack', 'stagger', 'dead']);
+const STATES = new Set(['locomotion', 'roll', 'backstep', 'attack', 'jump', 'stagger', 'dead']);
 const NUMBER_FIELDS = FIGHTER_FIELDS.filter((k) => !['state', 'walking', 'sprinting', 'sprintedThisPress', 'sprintBlocked', 'lockTargetId'].includes(k));
 
 /** Is this (network-supplied) snapshot safe to load into `world`? */
@@ -63,6 +64,7 @@ export function isValidSnapshot(world, snap) {
     const a = f.action;
     if (f.state === 'locomotion') return a === null;
     if (!a || typeof a !== 'object') return false;
+    if (f.state === 'jump') return Number.isFinite(a.jvx) && Number.isFinite(a.jvz);
     if (f.state === 'attack') return typeof a.name === 'string' && Object.hasOwn(WEAPONS[f.weapon].attacks, a.name) && Array.isArray(a.hitIds);
     return true;
   });

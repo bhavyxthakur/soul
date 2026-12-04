@@ -12,6 +12,7 @@ Sound names (file name without extension):
   heavy_hit_greatsword    greatsword heavy hit
   swing_katana / heavy_swing_katana / hit_katana / heavy_hit_katana   katana equivalents
   roll                    dodge / backstep
+  jump / land             jump takeoff / touching down
   death                   a fighter dies
 
 Round / match calls:

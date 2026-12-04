@@ -73,6 +73,8 @@ export const audio = {
       case 'swing': this.play(`${e.heavy ? 'heavy_' : ''}swing_${e.weapon}`); break;
       case 'hit': this.play(`${e.heavy ? 'heavy_' : ''}hit_${e.weapon}`); break;
       case 'dodge': this.play('roll', 0.6); break;
+      case 'jump': this.play('jump', 0.6); break;
+      case 'land': this.play('land', 0.6); break;
       case 'death': this.play('death'); break;
       case 'roundStart': this.play(e.final ? 'final_round' : 'round_start'); break;
       case 'fight': this.play('fight'); break;

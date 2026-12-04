@@ -14,6 +14,7 @@ const BIT = {
   lightPressed: 16,
   heavyPressed: 32,
   heavyHeld: 64,
+  jumpPressed: 128,
 };
 const HELD_BITS = BIT.dodgeHeld | BIT.heavyHeld; // states that persist (edges do not)
 
@@ -52,6 +53,6 @@ export function isInputCode(c) {
     Math.abs(c[2]) <= 31416 &&
     Number.isInteger(c[3]) &&
     c[3] >= 0 &&
-    c[3] < 128
+    c[3] < 256
   );
 }

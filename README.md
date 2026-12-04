@@ -1,95 +1,120 @@
-# Soulslike Arena
+<div align="center">
 
-Browser-based 1v1 soulslike duel. Three.js (loaded from CDN), no build step.
+# ⚔️ SOULSLIKE ARENA
 
-## Run locally
-```
-python -m http.server 8000
-```
-Open http://localhost:8000.
+### *Two blades enter. One walks away.*
 
-## Playing
-- **Title screen**: set your name, then pick *Host Duel*, *Join Duel* or *Training*.
-- **Host Duel**: choose rounds (Single / Best of 3 / Best of 5) and a weapon → *Create Room*. Send your friend the room code (*Copy*) or an invite link (*Copy Link* — it opens the game on the Join screen with the code filled in).
-- **Join Duel**: enter the code, pick a weapon → *Join*.
-- **Lobby**: both players ready up; the host presses *Start Duel*. Changing weapon un-readies you.
-- **Training**: fight a dummy offline.
-- **Controls**: rebind every action (title screen or pause menu). Two slots per action, any key or mouse button, Shift combos allowed. Saved in the browser.
-- In a match, click to capture the mouse; Esc releases it and shows the menu (online duels never pause).
-- **Rounds**: each round starts with *Round N → Fight*. A KO wins the round; when the 90 s timer runs out, more health wins.
-  A double KO or equal health is a draw: both score, unless that would decide the match for both — then the next round is sudden death.
-  The top of the screen shows names, round wins, the timer and your ping.
-- **Results**: *Victory* / *Defeat* with the score. *Rematch* (when both press it, a new match starts with the same weapons) or *Back to Lobby* (change weapons).
+A 3D third-person **1v1 soulslike duel** that runs in your browser.
+Pick a blade, send your friend a link, and fight in a ruined gothic arena.
 
-Test online alone by opening the game in two browser windows (host in one, join in the other).
+**No download · No account · Free**
 
-## Networking
-Peer-to-peer WebRTC via PeerJS. Room codes use the free public PeerJS broker for the handshake only; game traffic goes directly between players.
-Very strict NATs/firewalls may need a TURN server: add it to `CONFIG.net.iceServers` in `js/config.js`.
+</div>
 
-**Rollback netcode** (fighting-game style, `js/net/rollback.js`): both browsers run the same deterministic simulation and exchange only inputs.
-Your own actions respond after a 2-frame (33 ms) input delay; the opponent's input is predicted until it arrives, and a wrong guess is
-silently re-simulated. The host sends its state twice a second and the guest adopts it if they ever differ, so the host is authoritative.
-If the opponent stops sending (tab hidden, connection trouble) the game waits for them and shows *Waiting for opponent…*.
-Tuning: `CONFIG.net` (`inputDelay`, `maxRollback`, …). F3 shows RTT, rollbacks, stalls and corrections.
+---
 
-Test bad connections locally by adding URL parameters to one window: `?lag=100&jitter=30&loss=0.05`
-(added round-trip ms, random extra ms, packet-loss fraction).
+## What is it?
 
-## Sounds
-No sounds ship with the game. Put your files in `assets/audio/` and list them in `assets/audio/sounds.json`
-(e.g. `["roll.mp3", "hit_katana.ogg"]`); names are in `assets/audio/README.txt`. Listed sounds preload and play on game events.
+Soulslike Arena is a 1v1 duel with heavy, deliberate combat. Every swing commits you,
+every roll costs stamina, and every mistake gets punished. It is built around reading
+your opponent rather than mashing buttons.
 
-## Deploy (Vercel)
-Plain static site — no build step, no server, no environment variables.
-1. Push this folder to a GitHub repository (include new files: `git add -A`).
-2. On vercel.com: **Add New… → Project**, import the repository.
-3. Framework Preset: **Other**. Leave Build Command and Output Directory empty / default. **Deploy**.
-4. Open the `https://<project>.vercel.app` URL. Every push to the main branch redeploys automatically.
+- 🗡️ **Two weapons, two playstyles**
+  - **Ashen Greatsword:** slow, brutal, with hyper armor that lets you swing through hits.
+  - **Moonless Katana:** fast, precise and relentless.
+- 🌀 **Soulslike combat:** light combos, chargeable heavy attacks, rolls with invincibility frames, a backstep, sprint, jump, lock-on and stamina.
+- 🌐 **Online with a friend:** host a room, share a link, play. The connection runs directly between your two browsers.
+- ⚡ **Rollback netcode:** the same technique fighting games use, so the game stays responsive even with some lag.
+- 🏆 **Ranked-style matches:** single round, best of 3 or best of 5, with a round timer, announcer calls and instant rematches.
+- 🎯 **Training ground:** practise against a dummy that can idle, strafe, roll or attack.
+- ⌨️ **Fully rebindable controls.**
 
-`vercel.json` only sets cache headers (art assets cached for a day; code always revalidated so both players get updates).
-Both players must run the same version: after a redeploy, both refresh.
+---
 
-## Controls
-Defaults below; all gameplay keys can be changed in **Controls**.
+## 🎮 How to play with a friend
+
+1. Open the game and type your name.
+2. Click **Host Duel**, choose the number of rounds and your weapon, then click **Create Room**.
+3. Click **Copy Link** and send it to your friend.
+4. Your friend opens the link. The room code is already filled in, so they pick a weapon and click **Join**.
+5. Both of you click **Ready**. The host clicks **Start Duel**.
+6. Click inside the game to grab the mouse, and fight!
+
+When the match ends, click **Rematch** to go again, or **Back to Lobby** to switch weapons.
+
+> **Tip:** If you can't connect, one of you may be on a strict network, such as some school, office or mobile networks. Try a different Wi-Fi network.
+
+---
+
+## 🕹️ Controls
 
 | Key | Action |
 |---|---|
-| WASD | Move (camera-relative; opponent-relative when locked on) |
-| Mouse | Camera |
-| Left click | Light attack (press again to combo) |
-| Shift + Left click | Heavy attack (hold to charge) |
-| Space (tap) | Roll in input direction / backstep with no direction |
-| Space (hold while moving) | Sprint |
-| Q / Middle mouse | Lock-on toggle |
-| C | Toggle walk |
-| 1 / 2 | Training only: equip greatsword / katana |
-| M | Training only: cycle the dummy's weapon |
-| N | Training only: cycle dummy behaviour: idle → strafe → roll → attack |
-| F3 | Debug overlay: blue = i-frames, gold = hyper armor, red sector = live hitbox |
-| Esc | Release mouse / menu |
+| **W A S D** | Move |
+| **Mouse** | Look around |
+| **Left Click** | Light attack (click again to combo) |
+| **Shift + Left Click** | Heavy attack (hold to charge) |
+| **Space** (tap) | Roll (backstep if no direction is held) |
+| **Space** (hold) | Sprint |
+| **F** | Jump |
+| **Q** / **Middle Click** | Lock on to your opponent |
+| **C** | Toggle walk |
+| **Esc** | Menu / release the mouse |
 
-## Balance
-Weapon stats live in `js/sim/weapons.js`. After changing them run:
-```
-node tools/balance.mjs
-```
-It reports frame advantage, true combos, whiff/roll punish windows, trades and DPS.
+**Don't like these keys?** Open **Controls** from the title screen or the in-game menu
+and change any of them. Each action has two slots, and every key and mouse button works.
 
-## Structure
+---
+
+## ⚔️ Rules
+
+- **Win a round** by knocking out your opponent. If the **90-second** timer runs out, the fighter with more health wins.
+- **Win the match** by taking the most rounds (for example, 2 out of 3).
+- **Stamina** is everything. Attacking, rolling, jumping and sprinting all drain it. Run out and you're open.
+- **Rolls** make you briefly invincible. Time them right and you go straight through an attack.
+- **Greatsword heavies** have *hyper armor*: they can't be interrupted by light hits.
+
+---
+
+## 🛠️ Run it yourself
+
+The game is a plain static website with no build step and no installs.
+
+```bash
+python -m http.server 8000
 ```
-index.html            entry + import map
-vercel.json           cache headers for Vercel
-css/style.css
-js/main.js            bootstrap, renderer, menu ↔ match flow
-js/config.js          ALL tuning values
-js/core/              input, key bindings, asset loading, math, events
-js/sim/               renderer-free deterministic game logic, round rules (match.js), snapshots
-js/game/session.js    one match: world, fighters, camera, HUD
-js/net/               PeerJS link, lobby protocol, rollback netcode, input codec
+Then open **http://localhost:8000**.
+
+**Deploying:** import this repository into [Vercel](https://vercel.com) with the Framework Preset set to **Other**, then click **Deploy**. After each update, both players should refresh the page.
+
+**Adding sounds:** the game ships silent but has hooks ready for sounds. Drop your audio files into `assets/audio/` and list them in `assets/audio/sounds.json`. The sound names are listed in `assets/audio/README.txt`.
+
+---
+
+## 🧱 Built with
+
+- **[three.js](https://threejs.org):** 3D rendering
+- **[PeerJS](https://peerjs.com):** peer-to-peer WebRTC connection
+- **Deterministic 60 Hz simulation** with GGPO-style rollback netcode
+- Plain JavaScript, HTML and CSS, with no framework and no build step
+
+Art comes from free CC0 assets: the knight by **KayKit**, and the textures and sky by **Poly Haven**. See [CREDITS.md](CREDITS.md).
+
+<details>
+<summary><b>Project structure</b></summary>
+
+```
+index.html            entry point
+css/style.css         all styling
+js/main.js            startup, menus ↔ match flow
+js/config.js          every tuning value (speeds, damage, timings…)
+js/core/              input, key bindings, math helpers
+js/sim/               game logic: fighters, weapons, combat, rounds
+js/net/               online play: lobby, rollback netcode
+js/view/              visuals: characters, camera, HUD, effects, sound hooks
+js/world/             the arena
 js/ui/menu.js         menu screens
-js/world/             arena visuals
-js/view/              character rendering/animation, camera, HUD, VFX, audio hooks
-tools/balance.mjs     weapon balance report
-assets/               models, textures, hdri (CC0 — see CREDITS.md), audio (your own sounds)
+tools/balance.mjs     weapon balance report (node tools/balance.mjs)
+assets/               models, textures, sky, your sounds
 ```
+</details>
