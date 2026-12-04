@@ -1,0 +1,77 @@
+// Sound hooks. No sounds ship with the game: put your own files in assets/audio/
+// and list them in assets/audio/sounds.json, e.g. ["roll.mp3", "hit_katana.ogg"].
+// Listed files are preloaded at startup; events whose sound isn't listed stay silent.
+//
+// Sound names (file name without extension):
+//   swing_<weapon> / heavy_swing_<weapon>   blade starts its active frames
+//   hit_<weapon>   / heavy_hit_<weapon>     blade connects
+//   roll                                    dodge / backstep starts
+//   death                                   a fighter dies
+// <weapon> is greatsword or katana.
+
+const BASE = 'assets/audio/';
+const buffers = new Map(); // name → AudioBuffer
+let ctx = null;
+
+function context() {
+  if (!ctx) ctx = new AudioContext();
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  return ctx;
+}
+
+/** Fetch + decode every listed sound. Never throws; bad entries are reported once. */
+async function preload() {
+  let files;
+  try {
+    const res = await fetch(`${BASE}sounds.json`, { cache: 'no-cache' });
+    if (!res.ok) return;
+    files = await res.json();
+  } catch {
+    return;
+  }
+  if (!Array.isArray(files)) return;
+  // Decoding needs no user gesture on an OfflineAudioContext; buffers work in any context.
+  const decoder = new OfflineAudioContext(2, 1, 44100);
+  await Promise.all(
+    files
+      .filter((f) => typeof f === 'string' && f)
+      .map(async (file) => {
+        try {
+          const res = await fetch(BASE + file);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          buffers.set(file.replace(/\.[^.]+$/, ''), await decoder.decodeAudioData(await res.arrayBuffer()));
+        } catch (err) {
+          console.warn(`Sound "${file}" could not be loaded (${err.message}).`);
+        }
+      }),
+  );
+}
+
+export const audio = {
+  enabled: true,
+  ready: preload(),
+
+  /** Play a named sound; volume 0…1. Safe to call for sounds that don't exist. */
+  play(name, volume = 1) {
+    if (!this.enabled) return;
+    const buf = buffers.get(name);
+    if (!buf) return;
+    const c = context();
+    const src = c.createBufferSource();
+    const gain = c.createGain();
+    gain.gain.value = volume;
+    src.buffer = buf;
+    src.connect(gain).connect(c.destination);
+    src.start();
+  },
+
+  /** Map simulation events to sound names. */
+  onEvent(e) {
+    switch (e.type) {
+      case 'swing': this.play(`${e.heavy ? 'heavy_' : ''}swing_${e.weapon}`); break;
+      case 'hit': this.play(`${e.heavy ? 'heavy_' : ''}hit_${e.weapon}`); break;
+      case 'dodge': this.play('roll', 0.6); break;
+      case 'death': this.play('death'); break;
+    }
+  },
+};

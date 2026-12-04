@@ -1,0 +1,15 @@
+Put your own sound files here and list them in sounds.json, for example:
+
+  ["swing_greatsword.mp3", "hit_greatsword.mp3", "roll.wav"]
+
+Listed files are preloaded and play automatically; anything not listed stays silent.
+Any format the browser can decode works (mp3, ogg, wav, m4a).
+
+Sound names (file name without extension):
+  swing_greatsword        greatsword light swing (blade becomes active)
+  heavy_swing_greatsword  greatsword heavy swing
+  hit_greatsword          greatsword light hit
+  heavy_hit_greatsword    greatsword heavy hit
+  swing_katana / heavy_swing_katana / hit_katana / heavy_hit_katana   katana equivalents
+  roll                    dodge / backstep
+  death                   a fighter dies

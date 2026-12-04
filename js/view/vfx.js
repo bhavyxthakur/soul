@@ -1,0 +1,109 @@
+import * as THREE from 'three';
+import { radialTexture } from '../world/geometry.js';
+
+// Impact effects driven by simulation events: sparks, blood spray, a brief
+// flash of light. Purely visual — never touches gameplay state.
+
+class ParticlePool {
+  constructor(scene, count, { color, size, blending, gravity, drag }) {
+    this.count = count;
+    this.gravity = gravity;
+    this.drag = drag;
+    this.pos = new Float32Array(count * 3);
+    this.vel = new Float32Array(count * 3);
+    this.life = new Float32Array(count);
+    this.next = 0;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.geo = geo;
+    this.points = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        color,
+        size,
+        map: radialTexture([[0, 'rgba(255,255,255,1)'], [0.4, 'rgba(255,255,255,0.8)'], [1, 'rgba(255,255,255,0)']]),
+        transparent: true,
+        depthWrite: false,
+        blending,
+      }),
+    );
+    this.points.frustumCulled = false;
+    this.pos.fill(-999);
+    scene.add(this.points);
+  }
+
+  burst(origin, dir, n, speed, spread, life) {
+    for (let k = 0; k < n; k++) {
+      const i = this.next;
+      this.next = (this.next + 1) % this.count;
+      this.pos[i * 3] = origin.x;
+      this.pos[i * 3 + 1] = origin.y;
+      this.pos[i * 3 + 2] = origin.z;
+      const s = speed * (0.4 + Math.random() * 0.8);
+      this.vel[i * 3] = (dir.x + (Math.random() - 0.5) * spread) * s;
+      this.vel[i * 3 + 1] = (dir.y + Math.random() * spread * 0.8) * s;
+      this.vel[i * 3 + 2] = (dir.z + (Math.random() - 0.5) * spread) * s;
+      this.life[i] = life * (0.6 + Math.random() * 0.6);
+    }
+  }
+
+  update(dt) {
+    const damp = Math.exp(-this.drag * dt);
+    for (let i = 0; i < this.count; i++) {
+      if (this.life[i] <= 0) continue;
+      this.life[i] -= dt;
+      if (this.life[i] <= 0) {
+        this.pos[i * 3 + 1] = -999;
+        continue;
+      }
+      this.vel[i * 3] *= damp;
+      this.vel[i * 3 + 2] *= damp;
+      this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * damp - this.gravity * dt;
+      this.pos[i * 3] += this.vel[i * 3] * dt;
+      this.pos[i * 3 + 1] = Math.max(0.02, this.pos[i * 3 + 1] + this.vel[i * 3 + 1] * dt);
+      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+    }
+    this.geo.attributes.position.needsUpdate = true;
+  }
+}
+
+const _origin = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+
+export class Vfx {
+  constructor(scene) {
+    this.sparks = new ParticlePool(scene, 500, {
+      color: 0xffb060, size: 0.06, blending: THREE.AdditiveBlending, gravity: 9, drag: 2.5,
+    });
+    this.blood = new ParticlePool(scene, 500, {
+      color: 0x5a0606, size: 0.09, blending: THREE.NormalBlending, gravity: 11, drag: 1.5,
+    });
+    this.flash = new THREE.PointLight(0xffc890, 0, 6, 2);
+    scene.add(this.flash);
+    this.flashTime = 0;
+  }
+
+  /** Impact at chest height on the defender, spraying away from the attacker. */
+  hit(event, attackerPos) {
+    _origin.set(event.defX, 1.15, event.defZ);
+    _dir.set(event.defX - attackerPos.x, 0.35, event.defZ - attackerPos.z).normalize();
+    _origin.addScaledVector(_dir, -0.25); // on the attacker-facing side of the body
+    const scale = event.heavy ? 1.6 : 1;
+    this.sparks.burst(_origin, _dir, Math.round(22 * scale), 5 * scale, 1.6, 0.35);
+    this.blood.burst(_origin, _dir, Math.round(30 * scale), 3.2 * scale, 1.2, 0.8);
+    this.flash.position.copy(_origin);
+    this.flashTime = 0.1;
+    this.flashPeak = event.heavy ? 40 : 22;
+  }
+
+  dispose() {
+    for (const o of [this.sparks.points, this.blood.points, this.flash]) o.removeFromParent();
+  }
+
+  update(dt) {
+    this.sparks.update(dt);
+    this.blood.update(dt);
+    this.flashTime = Math.max(0, this.flashTime - dt);
+    this.flash.intensity = (this.flashTime / 0.1) * (this.flashPeak ?? 0);
+  }
+}

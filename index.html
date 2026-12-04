@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Soulslike Arena</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230d0f14'/%3E%3Cpath d='M16 3l2.2 3v15h-4.4V6z' fill='%23d9c896'/%3E%3Cpath d='M9 21h14v2.2H9z' fill='%23b0985c'/%3E%3Cpath d='M14.8 23.2h2.4V28h-2.4z' fill='%238a7444'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- PeerJS (MIT): WebRTC peer-to-peer connections, room codes via the free public broker. -->
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="loading">
+    <div class="title">SOULSLIKE ARENA</div>
+    <div class="bar"><div id="loading-fill"></div></div>
+    <div id="loading-text">Loading…</div>
+  </div>
+
+  <!-- ── In-match HUD ─────────────────────────────────────────────────── -->
+  <div id="hud" hidden>
+    <div id="bars">
+      <div class="stat-bar hp"><div id="hp-chip" class="chip"></div><div id="hp-fill" class="fill"></div></div>
+      <div id="st-bar" class="stat-bar st"><div id="st-fill" class="fill"></div></div>
+    </div>
+    <div id="enemy" hidden>
+      <div id="enemy-name"></div>
+      <div class="stat-bar enemy"><div id="enemy-chip" class="chip"></div><div id="enemy-fill" class="fill"></div></div>
+    </div>
+    <div id="lock-dot" hidden></div>
+    <div id="banner" hidden></div>
+    <div id="controls"></div>
+    <pre id="debug" hidden></pre>
+  </div>
+
+  <!-- ── Menus ────────────────────────────────────────────────────────── -->
+  <div id="menu" hidden>
+    <div class="vignette"></div>
+
+    <section class="screen" data-screen="title">
+      <h1 class="game-title">SOULSLIKE ARENA</h1>
+      <div class="subtitle">Two blades enter. One walks away.</div>
+      <label class="field name-field">
+        <span>Your name</span>
+        <input id="name-input" maxlength="16" spellcheck="false" autocomplete="off">
+      </label>
+      <nav class="menu-list">
+        <button data-nav="host">Host Duel</button>
+        <button data-nav="join">Join Duel</button>
+        <button data-nav="training">Training</button>
+        <button data-nav="controls">Controls</button>
+      </nav>
+      <div class="status" id="title-status"></div>
+    </section>
+
+    <section class="screen" data-screen="host">
+      <h2>Host Duel</h2>
+      <div class="field">
+        <span>Rounds</span>
+        <div class="segmented" id="rounds-picker"></div>
+      </div>
+      <div class="field"><span>Weapon</span></div>
+      <div class="weapon-picker" data-picker="host"></div>
+      <nav class="menu-row">
+        <button data-nav="title" class="secondary">Back</button>
+        <button id="host-create">Create Room</button>
+      </nav>
+      <div class="status" id="host-status"></div>
+    </section>
+
+    <section class="screen" data-screen="join">
+      <h2>Join Duel</h2>
+      <label class="field">
+        <span>Room code</span>
+        <input id="code-input" class="code-input" maxlength="6" spellcheck="false" autocomplete="off" placeholder="ABC123">
+      </label>
+      <div class="field"><span>Weapon</span></div>
+      <div class="weapon-picker" data-picker="join"></div>
+      <nav class="menu-row">
+        <button data-nav="title" class="secondary">Back</button>
+        <button id="join-go">Join</button>
+      </nav>
+      <div class="status" id="join-status"></div>
+    </section>
+
+    <section class="screen" data-screen="training">
+      <h2>Training</h2>
+      <div class="hint">Practise against a dummy. N changes its behaviour, 1/2 swap your weapon, M swaps its weapon.</div>
+      <div class="field"><span>Weapon</span></div>
+      <div class="weapon-picker" data-picker="training"></div>
+      <nav class="menu-row">
+        <button data-nav="title" class="secondary">Back</button>
+        <button id="training-go">Begin</button>
+      </nav>
+    </section>
+
+    <section class="screen" data-screen="lobby">
+      <h2>Duel Lobby</h2>
+      <div class="room-code-box">
+        <span>Room code</span>
+        <div class="room-code" id="lobby-code"></div>
+        <button id="lobby-copy" class="small secondary">Copy</button>
+      </div>
+      <div class="lobby-rules" id="lobby-rules"></div>
+      <div class="lobby-players">
+        <div class="player-slot" id="slot-0"></div>
+        <div class="versus">VS</div>
+        <div class="player-slot" id="slot-1"></div>
+      </div>
+      <div class="field"><span>Your weapon</span></div>
+      <div class="weapon-picker compact" data-picker="lobby"></div>
+      <nav class="menu-row">
+        <button id="lobby-leave" class="secondary">Leave</button>
+        <button id="lobby-ready">Ready</button>
+        <button id="lobby-start" hidden>Start Duel</button>
+      </nav>
+      <div class="status" id="lobby-status"></div>
+    </section>
+
+    <section class="screen" data-screen="pause">
+      <h2 id="pause-title">Paused</h2>
+      <div class="hint" id="pause-hint"></div>
+      <nav class="menu-list">
+        <button id="pause-resume">Resume</button>
+        <button id="pause-controls" class="secondary">Controls</button>
+        <button id="pause-leave" class="secondary">Leave</button>
+      </nav>
+    </section>
+
+    <section class="screen" data-screen="controls">
+      <h2>Controls</h2>
+      <div class="hint">Click a binding, then press a key or mouse button. Hold Shift while pressing for a Shift combo.<br>Esc cancels · Delete clears the slot.</div>
+      <div class="bind-table" id="bind-table"></div>
+      <div class="status" id="controls-status"></div>
+      <nav class="menu-row">
+        <button id="controls-reset" class="secondary">Reset Defaults</button>
+        <button id="controls-done">Done</button>
+      </nav>
+    </section>
+
+    <section class="screen" data-screen="busy">
+      <div class="spinner"></div>
+      <div class="status" id="busy-text"></div>
+      <nav class="menu-row"><button id="busy-cancel" class="secondary">Cancel</button></nav>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

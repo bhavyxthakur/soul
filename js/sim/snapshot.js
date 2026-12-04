@@ -1,0 +1,78 @@
+// Save / restore the complete simulation state as plain JSON-safe data.
+// Used by rollback netcode (rewind and re-simulate) and by the host's periodic
+// authoritative state messages. Everything the sim reads must be in here,
+// otherwise a restore would silently desync.
+
+import { CONFIG } from '../config.js';
+import { WEAPONS, isWeaponId } from './weapons.js';
+
+const FIGHTER_FIELDS = [
+  'x', 'z', 'yaw', 'prevX', 'prevZ', 'prevYaw', 'vx', 'vz',
+  'state', 'stateTick', 'actionId', 'hitstop',
+  'health', 'stamina', 'regenDelay', 'poise',
+  'walking', 'sprinting', 'lockTargetId',
+  'dodgeHeldTicks', 'sprintedThisPress', 'sprintBlocked',
+];
+
+function saveAction(a) {
+  if (!a) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(a)) {
+    if (k === 'def') continue; // static data: rebuilt from state/name on restore
+    out[k] = v instanceof Set ? [...v] : v;
+  }
+  return out;
+}
+
+function loadAction(f, a) {
+  if (!a) return null;
+  const out = { ...a };
+  if (f.state === 'roll' || f.state === 'backstep') out.def = CONFIG.dodge[f.state === 'roll' ? 'roll' : 'backstep'];
+  else if (f.state === 'attack') {
+    out.def = f.weapon.attacks[a.name];
+    out.hitIds = new Set(a.hitIds);
+  }
+  return out;
+}
+
+export function saveFighter(f) {
+  const s = { weapon: f.weapon.id, action: saveAction(f.action), buffered: f.buffered ? { ...f.buffered } : null };
+  for (const k of FIGHTER_FIELDS) s[k] = f[k];
+  return s;
+}
+
+export function loadFighter(f, s) {
+  f.weapon = WEAPONS[s.weapon];
+  for (const k of FIGHTER_FIELDS) f[k] = s[k];
+  f.action = loadAction(f, s.action);
+  f.buffered = s.buffered ? { ...s.buffered } : null;
+}
+
+const STATES = new Set(['locomotion', 'roll', 'backstep', 'attack', 'stagger', 'dead']);
+const NUMBER_FIELDS = FIGHTER_FIELDS.filter((k) => !['state', 'walking', 'sprinting', 'sprintedThisPress', 'sprintBlocked', 'lockTargetId'].includes(k));
+
+/** Is this (network-supplied) snapshot safe to load into `world`? */
+export function isValidSnapshot(world, snap) {
+  if (!snap || !Number.isInteger(snap.tick) || !Array.isArray(snap.fighters) || snap.fighters.length !== world.fighters.length) return false;
+  return snap.fighters.every((f) => {
+    if (!f || !isWeaponId(f.weapon) || !STATES.has(f.state)) return false;
+    if (!NUMBER_FIELDS.every((k) => Number.isFinite(f[k]))) return false;
+    if (f.lockTargetId !== null && !world.fighters.some((o) => o.id === f.lockTargetId)) return false;
+    const a = f.action;
+    if (f.state === 'locomotion') return a === null;
+    if (!a || typeof a !== 'object') return false;
+    if (f.state === 'attack') return typeof a.name === 'string' && Object.hasOwn(WEAPONS[f.weapon].attacks, a.name) && Array.isArray(a.hitIds);
+    return true;
+  });
+}
+
+/** Snapshot of the whole world (between ticks, so the event queue is empty). */
+export function saveWorld(world) {
+  return { tick: world.tickCount, fighters: world.fighters.map(saveFighter) };
+}
+
+export function loadWorld(world, snap) {
+  world.tickCount = snap.tick;
+  world.events.length = 0;
+  snap.fighters.forEach((s, i) => loadFighter(world.fighters[i], s));
+}

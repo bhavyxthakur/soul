@@ -1,0 +1,146 @@
+// Weapon definitions — pure data. Combat logic never hardcodes weapon numbers.
+// All timings are in simulation ticks (60/s). Run `node tools/balance.mjs` after
+// changing anything here to see frame advantage, punish windows and DPS.
+//
+// Weapon fields
+//   mobility: { speedMul, rollDistanceMul }   movement / roll distance multipliers
+//   idleClip                                  stance animation while standing
+//   trailColor                                swing trail tint (presentation)
+//
+// Attack fields
+//   startup / active / recovery   frame data (ticks)
+//   damage, poiseDamage           health damage and stagger power
+//   staminaCost
+//   staggerTicks                  how long a staggered victim is stunned
+//   knockback                     metres the victim slides on hit
+//   hitstopTicks                  both fighters freeze briefly on impact (weight)
+//   reach, innerRadius            hit sector radius from attacker centre (m)
+//   arc: [startDeg, endDeg]       blade sweep relative to facing (+ = left, - = right),
+//                                 swept evenly across the active ticks
+//   lunge: { distance, from, to } forward step during the attack
+//   trackingTicks, trackingSpeed  how long / fast the attacker can turn toward a locked target
+//   hyperArmor: { from, to, poise } poise that absorbs hits in that window (no stagger)
+//   comboFrom                     earliest tick the next attack can start (buffered input)
+//   dodgeCancelFrom               earliest tick a dodge can cancel recovery
+//   next                          attack that a follow-up light press chains into
+//   charge: { holdTick, maxTicks, damageMul, poiseMul }  hold heavy to charge (heavy only)
+//   anim: { clip, contact: [start, end] }  presentation only: clip + seconds where the blade
+//                                 is moving fastest (measured from the animation); the view
+//                                 warps the clip so this aligns with the active ticks.
+
+export const WEAPONS = {
+  greatsword: {
+    id: 'greatsword',
+    name: 'Ashen Greatsword',
+    description: 'A crude slab of iron too heavy for most. Slow, armored swings that crush through quick blows. Miss, and you will pay for it.',
+    // Heavy, slow, huge reach. Hyper armor wins trades against fast pokes,
+    // but long recovery leaves a punish window if it whiffs or gets rolled.
+    mobility: { speedMul: 0.95, rollDistanceMul: 0.94 },
+    idleClip: '2H_Melee_Idle',
+    trailColor: 0xffd9a0,
+    attacks: {
+      light1: {
+        startup: 28, active: 6, recovery: 38,
+        damage: 150, poiseDamage: 55, staminaCost: 22,
+        staggerTicks: 34, knockback: 0.45, hitstopTicks: 6,
+        reach: 2.75, innerRadius: 0.2, arc: [80, -45],
+        lunge: { distance: 0.7, from: 8, to: 32 },
+        trackingTicks: 20, trackingSpeed: 4.5,
+        hyperArmor: { from: 12, to: 34, poise: 45 },
+        comboFrom: 50, dodgeCancelFrom: 64,
+        next: 'light2',
+        anim: { clip: '2H_Melee_Attack_Slice', contact: [0.36, 0.44] },
+      },
+      light2: {
+        startup: 25, active: 6, recovery: 38,
+        damage: 160, poiseDamage: 60, staminaCost: 22,
+        staggerTicks: 36, knockback: 0.5, hitstopTicks: 6,
+        reach: 2.75, innerRadius: 0.2, arc: [80, -45],
+        lunge: { distance: 0.8, from: 6, to: 30 },
+        trackingTicks: 18, trackingSpeed: 4.5,
+        hyperArmor: { from: 10, to: 31, poise: 45 },
+        comboFrom: 49, dodgeCancelFrom: 62,
+        next: 'light1',
+        anim: { clip: '2H_Melee_Attack_Slice', contact: [0.36, 0.44] },
+      },
+      heavy: {
+        startup: 44, active: 7, recovery: 44,
+        damage: 240, poiseDamage: 95, staminaCost: 34,
+        staggerTicks: 50, knockback: 0.9, hitstopTicks: 9,
+        reach: 2.9, innerRadius: 0.2, arc: [35, -30],
+        lunge: { distance: 1.0, from: 20, to: 48 },
+        trackingTicks: 30, trackingSpeed: 3.5,
+        hyperArmor: { from: 10, to: 51, poise: 75 },
+        comboFrom: 76, dodgeCancelFrom: 84,
+        next: 'light1',
+        charge: { holdTick: 26, maxTicks: 40, damageMul: 1.45, poiseMul: 1.4 },
+        anim: { clip: '2H_Melee_Attack_Chop', contact: [0.72, 0.87] },
+      },
+    },
+  },
+
+  katana: {
+    id: 'katana',
+    name: 'Moonless Katana',
+    description: 'A slender curved blade honed to a moonless edge. Swift strikes and nimble footing, but no armor to hide behind.',
+    // Fast, precise, mobile. No hyper armor: it must not trade with the greatsword —
+    // it wins by punishing recovery and whiffs. Cheap swings, but a 3-hit string
+    // still leaves the wielder rollable between hits and drains stamina.
+    mobility: { speedMul: 1.05, rollDistanceMul: 1.0 },
+    idleClip: 'Idle',
+    trailColor: 0xbfd8ff,
+    attacks: {
+      light1: {
+        startup: 13, active: 5, recovery: 20,
+        damage: 78, poiseDamage: 30, staminaCost: 13,
+        staggerTicks: 24, knockback: 0.25, hitstopTicks: 3,
+        reach: 2.05, innerRadius: 0.2, arc: [40, -50],
+        lunge: { distance: 0.5, from: 3, to: 16 },
+        trackingTicks: 10, trackingSpeed: 7,
+        comboFrom: 27, dodgeCancelFrom: 28,
+        next: 'light2',
+        anim: { clip: '1H_Melee_Attack_Slice_Horizontal', contact: [0.22, 0.31] },
+      },
+      light2: {
+        startup: 14, active: 5, recovery: 22,
+        damage: 82, poiseDamage: 30, staminaCost: 13,
+        staggerTicks: 24, knockback: 0.25, hitstopTicks: 3,
+        reach: 2.05, innerRadius: 0.2, arc: [65, -60],
+        lunge: { distance: 0.5, from: 3, to: 17 },
+        trackingTicks: 10, trackingSpeed: 7,
+        comboFrom: 28, dodgeCancelFrom: 30,
+        next: 'light3',
+        anim: { clip: '1H_Melee_Attack_Slice_Diagonal', contact: [0.36, 0.44] },
+      },
+      light3: {
+        startup: 18, active: 5, recovery: 30,
+        damage: 95, poiseDamage: 38, staminaCost: 15,
+        staggerTicks: 28, knockback: 0.4, hitstopTicks: 4,
+        reach: 2.15, innerRadius: 0.2, arc: [8, -38],
+        lunge: { distance: 0.6, from: 4, to: 20 },
+        trackingTicks: 12, trackingSpeed: 6,
+        comboFrom: 44, dodgeCancelFrom: 51, // finisher: punishable if it whiffs
+        next: 'light1',
+        anim: { clip: '1H_Melee_Attack_Chop', contact: [0.52, 0.61] },
+      },
+      heavy: {
+        startup: 26, active: 5, recovery: 38,
+        damage: 135, poiseDamage: 60, staminaCost: 24,
+        staggerTicks: 32, knockback: 0.6, hitstopTicks: 5,
+        reach: 2.6, innerRadius: 0.2, arc: [8, -8],   // narrow thrust, long reach
+        lunge: { distance: 1.3, from: 10, to: 30 },
+        trackingTicks: 18, trackingSpeed: 5,
+        comboFrom: 50, dodgeCancelFrom: 60, // lunging thrust: big commitment on whiff
+        next: 'light1',
+        charge: { holdTick: 16, maxTicks: 30, damageMul: 1.35, poiseMul: 1.3 },
+        anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
+      },
+    },
+  },
+};
+
+export const WEAPON_IDS = Object.keys(WEAPONS);
+
+/** Own-property check: never trust `id in WEAPONS` ('constructor', '__proto__' would pass). */
+export const isWeaponId = (id) => typeof id === 'string' && Object.hasOwn(WEAPONS, id);
+export const attackTotalTicks = (a) => a.startup + a.active + a.recovery;
