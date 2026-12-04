@@ -23,19 +23,22 @@ const DEV_REVIVE_TICKS = 180; // training: dead fighters respawn after 3 s
 export class Session {
   /**
    * @param ctx      { scene, camera, gltf, layout, arena, input, vfx }
-   * @param options  { mode: 'training'|'online', players: [{ name, weaponId }, …], localIndex, lobby?, seed? }
+   * @param options  { mode: 'training'|'online', players: [{ name, weaponId }, …], localIndex, lobby?, seed?, bestOf? }
    */
-  constructor(ctx, { mode, players, localIndex = 0, lobby = null, seed = 0 }) {
+  constructor(ctx, { mode, players, localIndex = 0, lobby = null, seed = 0, bestOf = null }) {
     this.ctx = ctx;
     this.mode = mode;
     this.players = players;
     this.localIndex = localIndex;
     this.remoteIndex = 1 - localIndex;
 
-    this.world = new World(ctx.layout);
+    // Online duels play rounds (best of N); training is free play.
+    this.world = new World(ctx.layout, { bestOf: mode === 'online' ? bestOf ?? CONFIG.match.defaultBestOf : null });
     this.fighters = players.map((p, i) =>
       this.world.add(new FighterSim({ id: i, ...ctx.layout.spawns[i], weaponId: p.weaponId })),
     );
+    this.world.start();
+    this.resultsShown = false; // set by main once the results screen is up
     this.views = new Map(this.fighters.map((f, i) => [f.id, new FighterView(ctx.scene, ctx.gltf, i, f.weapon.id)]));
     this.local = this.fighters[localIndex];
     this.remote = this.fighters[this.remoteIndex];
@@ -81,11 +84,13 @@ export class Session {
 
     // Gameplay events → effects, camera shake, sound hooks.
     for (const e of events) {
-      audio.onEvent(e);
+      audio.onEvent(e, this.local.id);
       if (e.type === 'hit') {
         vfx.hit(e, this.views.get(e.attacker).position);
         this.views.get(e.defender).onHit();
         if (e.attacker === this.local.id || e.defender === this.local.id) this.tpCamera.shake(e.heavy ? 0.09 : 0.05);
+      } else if (e.type === 'death') {
+        this.tpCamera.shake(0.14); // knockout
       }
     }
 
@@ -96,6 +101,7 @@ export class Session {
 
     const opponentName = this.mode === 'training' ? `Training Dummy — ${this.remote.weapon.name}` : this.players[this.remoteIndex].name;
     this.hud.update(dt, this.local, { name: opponentName, sim: this.remote }, this.ctx.camera, this.tpCamera.lockTarget);
+    this.hud.updateMatch(this.resultsShown ? null : this.world.match, this.localIndex, this.players.map((p) => p.name), this.lobby?.rtt);
 
     this.handleDevKeys();
   }
@@ -148,8 +154,20 @@ export class Session {
     return rb.drainEvents();
   }
 
+  /**
+   * Final result once the match is over AND that is confirmed by both players' inputs
+   * (never from a prediction that might still be rolled back). null until then.
+   */
+  get result() {
+    const m = this.world.match;
+    if (!m || m.phase !== 'over') return null;
+    if (this.rollback && this.rollback.confirmed < m.overAt) return null;
+    return { winner: m.winner, wins: [...m.wins], bestOf: m.bestOf, localIndex: this.localIndex, names: this.players.map((p) => p.name) };
+  }
+
   /** Banner text for the match (null = none). */
   get statusText() {
+    if (this.resultsShown) return null;
     if (this.rollback && this.stallTime * 1000 > CONFIG.net.waitingBannerMs) return 'Waiting for opponent…';
     return null;
   }

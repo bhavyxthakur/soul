@@ -7,6 +7,8 @@
 //   hit_<weapon>   / heavy_hit_<weapon>     blade connects
 //   roll                                    dodge / backstep starts
 //   death                                   a fighter dies
+//   round_start / final_round / fight       round intro calls
+//   round_won / round_lost / victory / defeat / draw   round and match results
 // <weapon> is greatsword or katana.
 
 const BASE = 'assets/audio/';
@@ -65,13 +67,19 @@ export const audio = {
     src.start();
   },
 
-  /** Map simulation events to sound names. */
-  onEvent(e) {
+  /** Map simulation events to sound names. `me` = the local player's id (for win/lose sounds). */
+  onEvent(e, me = 0) {
     switch (e.type) {
       case 'swing': this.play(`${e.heavy ? 'heavy_' : ''}swing_${e.weapon}`); break;
       case 'hit': this.play(`${e.heavy ? 'heavy_' : ''}hit_${e.weapon}`); break;
       case 'dodge': this.play('roll', 0.6); break;
       case 'death': this.play('death'); break;
+      case 'roundStart': this.play(e.final ? 'final_round' : 'round_start'); break;
+      case 'fight': this.play('fight'); break;
+      case 'roundEnd':
+        if (!e.decided && e.winner !== null) this.play(e.winner === me ? 'round_won' : 'round_lost'); // match result has its own sound
+        break;
+      case 'matchOver': this.play(e.winner === -1 ? 'draw' : e.winner === me ? 'victory' : 'defeat'); break;
     }
   },
 };

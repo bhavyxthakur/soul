@@ -71,7 +71,8 @@ export const WEAPONS = {
         lunge: { distance: 1.0, from: 20, to: 48 },
         trackingTicks: 30, trackingSpeed: 3.5,
         hyperArmor: { from: 10, to: 51, poise: 75 },
-        comboFrom: 76, dodgeCancelFrom: 84,
+        // Late roll-cancel: a rolled-through heavy is punishable even by another greatsword.
+        comboFrom: 76, dodgeCancelFrom: 91,
         next: 'light1',
         charge: { holdTick: 26, maxTicks: 40, damageMul: 1.45, poiseMul: 1.4 },
         anim: { clip: '2H_Melee_Attack_Chop', contact: [0.72, 0.87] },

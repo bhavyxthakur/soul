@@ -5,6 +5,7 @@
 
 import { CONFIG } from '../config.js';
 import { WEAPONS, isWeaponId } from './weapons.js';
+import { Match } from './match.js';
 
 const FIGHTER_FIELDS = [
   'x', 'z', 'yaw', 'prevX', 'prevZ', 'prevYaw', 'vx', 'vz',
@@ -54,6 +55,7 @@ const NUMBER_FIELDS = FIGHTER_FIELDS.filter((k) => !['state', 'walking', 'sprint
 /** Is this (network-supplied) snapshot safe to load into `world`? */
 export function isValidSnapshot(world, snap) {
   if (!snap || !Number.isInteger(snap.tick) || !Array.isArray(snap.fighters) || snap.fighters.length !== world.fighters.length) return false;
+  if (world.match ? !Match.isValid(snap.match) : snap.match !== null) return false;
   return snap.fighters.every((f) => {
     if (!f || !isWeaponId(f.weapon) || !STATES.has(f.state)) return false;
     if (!NUMBER_FIELDS.every((k) => Number.isFinite(f[k]))) return false;
@@ -68,11 +70,12 @@ export function isValidSnapshot(world, snap) {
 
 /** Snapshot of the whole world (between ticks, so the event queue is empty). */
 export function saveWorld(world) {
-  return { tick: world.tickCount, fighters: world.fighters.map(saveFighter) };
+  return { tick: world.tickCount, fighters: world.fighters.map(saveFighter), match: world.match ? world.match.save() : null };
 }
 
 export function loadWorld(world, snap) {
   world.tickCount = snap.tick;
   world.events.length = 0;
   snap.fighters.forEach((s, i) => loadFighter(world.fighters[i], s));
+  if (world.match && snap.match) world.match.load(snap.match);
 }

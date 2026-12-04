@@ -24,7 +24,13 @@ const $ = (id) => document.getElementById(id);
 
 // ── Renderer ──────────────────────────────────────────────────────────────
 const canvas = $('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+} catch (err) {
+  $('loading-text').textContent = 'WebGL is not available. Enable hardware acceleration in your browser settings, or try Chrome / Edge / Firefox.';
+  throw err;
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio, G.maxPixelRatio));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = G.shadows;
@@ -131,9 +137,19 @@ function endSession() {
   bannerEl.hidden = true;
 }
 
+/** The match is decided: free the mouse and show Victory/Defeat with rematch options. */
+function showResults() {
+  session.resultsShown = true;
+  input.enabled = false; // match decided: a click on the game must not grab the mouse and hide this
+  input.release();
+  menu.show('results', { inGame: true });
+  menu.renderResults(session.result, lobby);
+}
+
 /** Shown whenever the mouse isn't captured during a match. */
 function showPauseScreen(starting = false) {
   if (!session) return;
+  if (session.resultsShown) return showResults();
   if (session.mode === 'training') {
     menu.showPause({
       title: starting ? 'Training' : 'Paused',
@@ -160,10 +176,13 @@ input.onLockChange = (locked) => {
 // ── Lobby wiring ──────────────────────────────────────────────────────────
 function bindLobby(l) {
   lobby = l;
-  l.on('state', () => menu.current === 'lobby' && menu.renderLobby(l));
+  l.on('state', () => {
+    if (menu.current === 'lobby') menu.renderLobby(l);
+    if (menu.current === 'results' && session?.result) menu.renderResults(session.result, l);
+  });
   l.on('ping', () => menu.current === 'lobby' && menu.renderLobby(l));
   l.on('start', ({ seed, state }) => {
-    startSession({ mode: 'online', players: state.players, localIndex: l.localIndex, lobby: l, seed });
+    startSession({ mode: 'online', players: state.players, localIndex: l.localIndex, lobby: l, seed, bestOf: state.bestOf });
   });
   l.on('matchEnd', () => {
     endSession();
@@ -240,6 +259,16 @@ const menu = new Menu({
   onResume() {
     enterPlay(); // inside the click gesture, as browsers require
   },
+  onRematch(want) {
+    lobby?.setRematch(want);
+  },
+  onResultsLobby() {
+    if (lobby) lobby.endMatch();
+    else {
+      endSession();
+      menu.show('title');
+    }
+  },
   onLeaveMatch() {
     if (session?.mode === 'online' && lobby) {
       lobby.endMatch();
@@ -263,6 +292,9 @@ function updateMenuCamera(dt) {
 
 $('loading').classList.add('done');
 menu.show('title');
+$('device-hint').hidden = matchMedia('(pointer: fine)').matches;
+const invite = new URLSearchParams(location.search).get('room');
+if (invite) menu.openJoin(invite);
 
 // ── Main loop ─────────────────────────────────────────────────────────────
 let last = performance.now();
@@ -277,9 +309,10 @@ function frame(now) {
 
   if (session) {
     session.update(dt);
+    if (!session.resultsShown && session.result) showResults();
     debugEl.hidden = !session.debug;
     if (session.debug) debugEl.textContent = session.debugText(fps);
-    const status = session.statusText;
+    const status = menu.root.hidden ? session.statusText : null; // the pause screen covers it
     if (bannerEl.textContent !== (status ?? '')) bannerEl.textContent = status ?? '';
     bannerEl.hidden = !status;
   } else {

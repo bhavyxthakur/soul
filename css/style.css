@@ -97,7 +97,7 @@ html, body {
 /* ── Banner (in-match messages) ─────────────────────────────────── */
 #banner {
   position: absolute;
-  top: 74px; /* below the stat bars, so it never covers them on narrow windows */
+  top: 120px; /* below the stat bars and match HUD, so it never covers them */
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 18px;
@@ -293,3 +293,73 @@ button.small { font-size: 12px; padding: 4px 12px; }
 .bind-table button.bind.listening { border-color: #d9c896; color: #fff6dc; animation: pulse 0.9s ease-in-out infinite; }
 .bind-table .bind-sep { grid-column: 1 / -1; height: 1px; background: rgba(180, 165, 125, 0.15); margin: 4px 0; }
 @keyframes pulse { 50% { background: rgba(217, 200, 150, 0.14); } }
+
+/* ── Match HUD (online duels) ─────────────────────────────────────── */
+#match-hud {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 18px;
+  width: min(560px, 60vw);
+  text-shadow: 0 0 6px #000, 0 1px 2px #000;
+}
+.mh-side { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mh-left { justify-content: flex-end; }
+.mh-right { justify-content: flex-start; }
+.mh-name { font-size: 13px; letter-spacing: 0.12em; color: #e0d6bd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh-pips { display: flex; gap: 5px; }
+.mh-pips i {
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  border: 1px solid rgba(217, 200, 150, 0.7);
+  background: rgba(10, 10, 12, 0.6);
+}
+.mh-pips i.won { background: #d9c896; box-shadow: 0 0 8px rgba(217, 200, 150, 0.8); }
+.mh-center { text-align: center; }
+#mh-timer { font-size: 26px; color: #f0e2b8; letter-spacing: 0.08em; line-height: 1; }
+#mh-timer.low { color: #e07060; }
+#mh-ping { font-size: 10px; letter-spacing: 0.15em; margin-top: 2px; color: #7f9a62; }
+#mh-ping.mid { color: #c9a46a; }
+#mh-ping.bad { color: #e07060; }
+#mh-round { font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: #8d8470; margin-top: 3px; }
+
+/* Big centre-screen calls: ROUND 1 / FIGHT / ROUND WON / VICTORY … */
+#announce {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 38%, rgba(0, 0, 0, 0.55) 46%, rgba(0, 0, 0, 0.55) 56%, transparent 64%);
+}
+#announce-text {
+  font-size: clamp(34px, 7vw, 76px);
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  text-transform: uppercase;
+  color: #e9dcb6;
+  text-shadow: 0 0 24px rgba(217, 200, 150, 0.45), 0 2px 4px #000;
+  animation: announce-in 0.45s ease-out;
+}
+#announce-sub { margin-top: 10px; font-size: 14px; letter-spacing: 0.35em; color: #a39a85; text-shadow: 0 1px 3px #000; }
+#announce.win #announce-text { color: #f3dc9a; }
+#announce.lose #announce-text { color: #b8332a; text-shadow: 0 0 24px rgba(160, 30, 20, 0.5), 0 2px 4px #000; }
+#announce.fight #announce-text { letter-spacing: 0.5em; text-indent: 0.5em; }
+@keyframes announce-in { from { opacity: 0; transform: scale(1.12); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+
+/* Results screen */
+.results-title { font-size: clamp(40px, 8vw, 84px); font-weight: 400; letter-spacing: 0.3em; text-indent: 0.3em; text-transform: uppercase; color: #f3dc9a; text-shadow: 0 0 30px rgba(217, 200, 150, 0.4), 0 2px 4px #000; }
+.results-title.lose { color: #b8332a; text-shadow: 0 0 30px rgba(160, 30, 20, 0.45), 0 2px 4px #000; }
+.results-title.draw { color: #c8c0ad; }
+.results-score { display: flex; align-items: center; gap: 22px; font-size: 16px; letter-spacing: 0.12em; color: #cfc4a8; }
+@media (max-width: 1100px) {
+  #match-hud { top: 62px; width: min(560px, 86vw); }
+}
+.results-score b { font-size: 34px; font-weight: 400; color: #f0e2b8; letter-spacing: 0.15em; }

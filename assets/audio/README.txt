@@ -13,3 +13,10 @@ Sound names (file name without extension):
   swing_katana / heavy_swing_katana / hit_katana / heavy_hit_katana   katana equivalents
   roll                    dodge / backstep
   death                   a fighter dies
+
+Round / match calls:
+  round_start             "Round N" appears
+  final_round             the deciding round starts
+  fight                   fighters are released
+  round_won / round_lost  you won / lost a round
+  victory / defeat / draw the match result

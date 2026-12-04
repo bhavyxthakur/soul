@@ -21,6 +21,12 @@ export const CONFIG = {
   match: {
     bestOfOptions: [1, 3, 5],
     defaultBestOf: 3, // best of 3 rounds: first to 2 wins
+    // Round flow (seconds; converted to ticks in sim/match.js)
+    roundTimeSec: 90,    // timer runs out → more health % wins the round (equal = draw)
+    introSec: 2.2,       // "ROUND N" … "FIGHT" — fighters can't act
+    firstRoundExtraSec: 2.5, // round 1 only: time to click "Fight" and grab the mouse
+    fightCallSec: 0.8,   // last part of the intro shows "FIGHT"
+    roundEndSec: 3.5,    // after a KO / time-out, before the next round
   },
 
   net: {

@@ -18,6 +18,38 @@ function setText(el, text) {
   if (el.textContent !== text) el.textContent = text;
 }
 
+/** What to show centre-screen for the current match state (null = nothing). */
+function announcement(m, me) {
+  const T = CONFIG.sim.tickRate;
+  const score = `${m.wins[me]} – ${m.wins[1 - me]}`;
+  switch (m.phase) {
+    case 'intro': {
+      const fightAt = m.introTicks - Math.round(CONFIG.match.fightCallSec * T);
+      if (m.phaseTick >= fightAt) return { text: 'Fight', tone: 'fight' };
+      if (m.phaseTick < 0.25 * T) return null; // brief beat after the reset
+      return { text: m.finalRound ? 'Final Round' : `Round ${m.round}`, sub: m.round > 1 ? score : null };
+    }
+    case 'fight':
+      return null;
+    case 'roundEnd':
+    case 'over': {
+      const r = m.result;
+      if (!r) return null;
+      if (m.phase === 'roundEnd' && m.phaseTick < 1.1 * T && r.reason !== 'ko') {
+        return { text: r.reason === 'time' ? 'Time' : 'Double KO' };
+      }
+      if (m.winner !== null) {
+        if (m.winner === -1) return { text: 'Draw', sub: score };
+        return m.winner === me ? { text: 'Victory', sub: score, tone: 'win' } : { text: 'Defeat', sub: score, tone: 'lose' };
+      }
+      if (r.winner === null) return { text: 'Draw', sub: score };
+      return r.winner === me ? { text: 'Round Won', sub: score, tone: 'win' } : { text: 'Round Lost', sub: score, tone: 'lose' };
+    }
+    default:
+      return null;
+  }
+}
+
 class HealthBar {
   constructor(fillId, chipId) {
     this.fill = document.getElementById(fillId);
@@ -40,6 +72,15 @@ class HealthBar {
 
 export class Hud {
   constructor() {
+    this.matchHud = document.getElementById('match-hud');
+    this.timer = document.getElementById('mh-timer');
+    this.roundLabel = document.getElementById('mh-round');
+    this.names = [0, 1].map((i) => document.getElementById(`mh-name-${i}`));
+    this.pips = [0, 1].map((i) => document.getElementById(`mh-pips-${i}`));
+    this.announce = document.getElementById('announce');
+    this.announceText = document.getElementById('announce-text');
+    this.announceSub = document.getElementById('announce-sub');
+    this.announceKey = null;
     this.hp = new HealthBar('hp-fill', 'hp-chip');
     this.enemyHp = new HealthBar('enemy-fill', 'enemy-chip');
     this.stFill = document.getElementById('st-fill');
@@ -47,6 +88,52 @@ export class Hud {
     this.enemy = document.getElementById('enemy');
     this.enemyName = document.getElementById('enemy-name');
     this.lockDot = document.getElementById('lock-dot');
+  }
+
+  /**
+   * Round info (online): names + round-win pips, timer, round number, and the
+   * centre-screen calls. Everything is derived from the match state each frame,
+   * so a rollback correction simply re-renders the right thing.
+   * @param match     sim Match or null (training)
+   * @param localIdx  which player index is "you" (shown on the left)
+   * @param names     player names by index
+   */
+  updateMatch(match, localIdx, names, ping = null) {
+    this.matchHud.hidden = !match;
+    const pingEl = this.pingEl ?? (this.pingEl = document.getElementById('mh-ping'));
+    setText(pingEl, ping == null ? '' : `${Math.round(ping)} ms`);
+    pingEl.className = ping == null || ping < 90 ? '' : ping < 170 ? 'mid' : 'bad';
+    if (!match) {
+      this.setAnnounce(null);
+      return;
+    }
+    const order = [localIdx, 1 - localIdx];
+    order.forEach((p, side) => {
+      setText(this.names[side], names[p]);
+      const pips = this.pips[side];
+      const html = Array.from({ length: match.target }, (_, i) => `<i class="${i < match.wins[p] ? 'won' : ''}"></i>`).join('');
+      if (pips._html !== html) pips.innerHTML = pips._html = html;
+    });
+    const secs = Math.ceil(match.timer / CONFIG.sim.tickRate);
+    setText(this.timer, String(secs));
+    this.timer.classList.toggle('low', match.phase === 'fight' && secs <= 10);
+    setText(this.roundLabel, match.finalRound ? 'Final Round' : `Round ${match.round}`);
+    this.setAnnounce(announcement(match, localIdx));
+  }
+
+  setAnnounce(a) {
+    const key = a ? `${a.text}|${a.sub}|${a.tone}` : null;
+    if (key === this.announceKey) return;
+    this.announceKey = key;
+    this.announce.hidden = !a;
+    if (!a) return;
+    this.announce.className = a.tone ?? '';
+    this.announceText.textContent = a.text;
+    this.announceSub.textContent = a.sub ?? '';
+    // Restart the entrance animation for each new call.
+    this.announceText.style.animation = 'none';
+    void this.announceText.offsetWidth;
+    this.announceText.style.animation = '';
   }
 
   update(dt, player, opponent, camera, lockTargetPosition) {

@@ -3,7 +3,7 @@
 //
 // Messages (JSON over the reliable channel)
 //   guest → host  hello { v, name, weaponId }     join request
-//   guest → host  set   { weaponId?, ready? }      change my slot
+//   guest → host  set   { weaponId?, ready?, rematch? }  change my slot / ask for a rematch
 //   host  → guest state { state }                  full lobby state
 //   host  → guest start { seed, state }            begin the match
 //   host  → guest reject{ reason }                 version mismatch / full
@@ -18,7 +18,7 @@ import { Emitter } from '../core/emitter.js';
 import { WEAPONS, isWeaponId } from '../sim/weapons.js';
 import { PeerLink } from './peerLink.js';
 
-export const PROTOCOL_VERSION = 3; // bump whenever the simulation or messages change
+export const PROTOCOL_VERSION = 4; // bump whenever the simulation or messages change
 const PING_INTERVAL_MS = 1000;
 
 const cleanName = (n) => String(n ?? '').replace(/[<>]/g, '').trim().slice(0, 16) || 'Tarnished';
@@ -28,7 +28,9 @@ const SILENCE_TIMEOUT_MS = 15000; // nothing at all from the peer for this long 
 /** Guest-side check of the host's lobby state (never trust the network). */
 function sanitizeState(s, code) {
   if (!s || typeof s !== 'object' || !Array.isArray(s.players) || s.players.length !== 2) return null;
-  const players = s.players.map((p) => (p && typeof p === 'object' ? { name: cleanName(p.name), weaponId: validWeapon(p.weaponId), ready: !!p.ready } : null));
+  const players = s.players.map((p) =>
+    p && typeof p === 'object' ? { name: cleanName(p.name), weaponId: validWeapon(p.weaponId), ready: !!p.ready, rematch: !!p.rematch } : null,
+  );
   if (!players[0]) return null;
   return { code, bestOf: CONFIG.match.bestOfOptions.includes(s.bestOf) ? s.bestOf : CONFIG.match.defaultBestOf, players };
 }
@@ -89,7 +91,7 @@ export class Lobby extends Emitter {
     lobby.state = {
       code: link.code,
       bestOf: CONFIG.match.bestOfOptions.includes(bestOf) ? bestOf : CONFIG.match.defaultBestOf,
-      players: [{ name: cleanName(name), weaponId: validWeapon(weaponId), ready: false }, null],
+      players: [{ name: cleanName(name), weaponId: validWeapon(weaponId), ready: false, rematch: false }, null],
     };
     return lobby;
   }
@@ -137,6 +139,11 @@ export class Lobby extends Emitter {
     this.request({ ready: !!ready });
   }
 
+  /** After a match: ask for (or withdraw) a rematch. When both ask, the host starts it. */
+  setRematch(want) {
+    this.request({ rematch: !!want });
+  }
+
   request(change) {
     if (this.isHost) this.applyChange(0, change);
     else this.link.send({ t: 'set', ...change });
@@ -144,6 +151,11 @@ export class Lobby extends Emitter {
 
   start() {
     if (!this.canStart) return;
+    this.beginMatch();
+  }
+
+  beginMatch() {
+    for (const p of this.state.players) p.rematch = false;
     const seed = (Math.random() * 2 ** 31) | 0;
     this.link.send({ t: 'start', seed, state: this.state });
     this.emit('start', { seed, state: this.state });
@@ -163,7 +175,9 @@ export class Lobby extends Emitter {
   /** After a match: everyone back to not-ready. */
   resetReady() {
     if (!this.isHost) return;
-    for (const p of this.state.players) if (p) p.ready = false;
+    for (const p of this.state.players) {
+      if (p) p.ready = p.rematch = false;
+    }
     this.broadcast();
   }
 
@@ -191,7 +205,9 @@ export class Lobby extends Emitter {
       p.ready = false;
     }
     if (change.ready !== undefined) p.ready = !!change.ready;
+    if (change.rematch !== undefined) p.rematch = !!change.rematch;
     this.broadcast();
+    if (change.rematch && this.state.players.every((q) => q?.rematch)) this.beginMatch();
   }
 
   broadcast() {
@@ -232,7 +248,7 @@ export class Lobby extends Emitter {
         setTimeout(() => this.link.dropGuest(), 200);
         return;
       }
-      this.state.players[1] = { name: cleanName(m.name), weaponId: validWeapon(m.weaponId), ready: false };
+      this.state.players[1] = { name: cleanName(m.name), weaponId: validWeapon(m.weaponId), ready: false, rematch: false };
       this.state.players[0].ready = false;
       this.notice = null;
       this.broadcast();

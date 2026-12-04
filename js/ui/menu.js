@@ -86,14 +86,23 @@ export class Menu {
     $('lobby-ready').addEventListener('click', () => this.h.onReady(!this.lobbyReady));
     $('lobby-start').addEventListener('click', () => this.h.onStart());
     $('lobby-leave').addEventListener('click', () => this.h.onLeaveLobby());
-    $('lobby-copy').addEventListener('click', () => {
-      navigator.clipboard?.writeText($('lobby-code').textContent);
-      $('lobby-copy').textContent = 'Copied';
-      setTimeout(() => ($('lobby-copy').textContent = 'Copy'), 1200);
-    });
+    const copy = (id, text, label) => {
+      navigator.clipboard?.writeText(text).catch(() => {});
+      $(id).textContent = 'Copied';
+      setTimeout(() => ($(id).textContent = label), 1200);
+    };
+    $('lobby-copy').addEventListener('click', () => copy('lobby-copy', $('lobby-code').textContent, 'Copy'));
+    // Invite link: opens the game straight on the Join screen with the code filled in.
+    $('lobby-link').addEventListener('click', () =>
+      copy('lobby-link', `${location.origin}${location.pathname}?room=${$('lobby-code').textContent}`, 'Copy Link'),
+    );
     $('pause-resume').addEventListener('click', () => this.h.onResume());
     $('pause-leave').addEventListener('click', () => this.h.onLeaveMatch());
     $('busy-cancel').addEventListener('click', () => this.h.onCancelBusy());
+
+    // Results
+    $('results-rematch').addEventListener('click', () => this.h.onRematch(!this.wantsRematch));
+    $('results-lobby').addEventListener('click', () => this.h.onResultsLobby());
 
     // Controls
     $('pause-controls').addEventListener('click', () => this.show('controls', { inGame: true }));
@@ -106,6 +115,12 @@ export class Menu {
       this.status('controls', 'Controls reset to defaults.');
     });
     this.bindings.on('change', () => this.current === 'controls' && this.renderControls());
+  }
+
+  /** Open the Join screen with a code filled in (invite links: ?room=CODE). */
+  openJoin(code) {
+    this.show('join');
+    $('code-input').value = normalizeRoomCode(code);
   }
 
   get name() {
@@ -187,6 +202,33 @@ export class Menu {
 
   renderRounds() {
     for (const b of $('rounds-picker').children) b.classList.toggle('selected', Number(b.dataset.value) === this.bestOf);
+  }
+
+  // ── Results ───────────────────────────────────────────────────────────────
+  /** @param r session.result  @param lobby Lobby (for rematch state) */
+  renderResults(r, lobby) {
+    const me = r.localIndex;
+    const title = $('results-title');
+    const outcome = r.winner === -1 ? 'draw' : r.winner === me ? 'win' : 'lose';
+    title.textContent = outcome === 'draw' ? 'Draw' : outcome === 'win' ? 'Victory' : 'Defeat';
+    title.className = `results-title ${outcome}`;
+    $('results-name-0').textContent = r.names[me];
+    $('results-name-1').textContent = r.names[1 - me];
+    $('results-score').textContent = `${r.wins[me]} – ${r.wins[1 - me]}`;
+    $('results-rules').textContent = r.bestOf === 1 ? 'Single round' : `Best of ${r.bestOf}`;
+
+    const players = lobby?.state?.players ?? [];
+    const mine = players[me];
+    const theirs = players[1 - me];
+    this.wantsRematch = !!mine?.rematch;
+    const rematch = $('results-rematch');
+    rematch.textContent = this.wantsRematch ? 'Cancel Rematch' : 'Rematch';
+    rematch.disabled = !theirs;
+    let msg = '';
+    if (!theirs) msg = 'Your opponent left.';
+    else if (theirs.rematch && !this.wantsRematch) msg = `${theirs.name} wants a rematch.`;
+    else if (this.wantsRematch) msg = `Waiting for ${theirs.name}…`;
+    this.status('results', msg);
   }
 
   // ── Controls ──────────────────────────────────────────────────────────────

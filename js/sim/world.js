@@ -6,10 +6,16 @@ import { len, wrapAngle } from '../core/math.js';
 import { neutralInput } from './inputFrame.js';
 import { ArenaCollision } from './collision.js';
 import { resolveHits } from './combat.js';
+import { Match } from './match.js';
 
 export class World {
-  constructor(layout) {
+  /**
+   * @param layout   arena layout
+   * @param options  { bestOf } → round rules (online duels); omitted = free play (training)
+   */
+  constructor(layout, { bestOf = null } = {}) {
     this.layout = layout;
+    this.match = bestOf ? new Match(bestOf) : null;
     this.collision = new ArenaCollision(layout);
     this.fighters = [];
     this.tickCount = 0;
@@ -33,6 +39,11 @@ export class World {
     return fighter;
   }
 
+  /** Begin round 1 (after all fighters were added). */
+  start() {
+    this.match?.startRound(this);
+  }
+
   get(id) {
     return this.fighters.find((f) => f.id === id) ?? null;
   }
@@ -46,9 +57,15 @@ export class World {
       f.tickX = f.x;
       f.tickZ = f.z;
     }
-    for (const f of this.fighters) f.tick(inputs[f.id] ?? neutralInput(), dt, this);
+    // Between rounds nobody acts (the camera still turns: keep camYaw).
+    const open = !this.match || this.match.inputsOpen;
+    for (const f of this.fighters) {
+      const input = inputs[f.id] ?? neutralInput();
+      f.tick(open ? input : neutralInput(input.camYaw), dt, this);
+    }
     for (let pass = 0; pass < 3; pass++) this.separateFighters();
-    resolveHits(this);
+    if (!this.match || this.match.hitsOpen) resolveHits(this);
+    this.match?.tick(this);
   }
 
   /** Pick the opponent closest to the camera's forward direction, within range. */

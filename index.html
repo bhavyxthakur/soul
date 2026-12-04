@@ -39,6 +39,12 @@
       <div id="enemy-name"></div>
       <div class="stat-bar enemy"><div id="enemy-chip" class="chip"></div><div id="enemy-fill" class="fill"></div></div>
     </div>
+    <div id="match-hud" hidden>
+      <div class="mh-side mh-left"><span class="mh-name" id="mh-name-0"></span><span class="mh-pips" id="mh-pips-0"></span></div>
+      <div class="mh-center"><div id="mh-timer">90</div><div id="mh-round">Round 1</div><div id="mh-ping"></div></div>
+      <div class="mh-side mh-right"><span class="mh-pips" id="mh-pips-1"></span><span class="mh-name" id="mh-name-1"></span></div>
+    </div>
+    <div id="announce" hidden><div id="announce-text"></div><div id="announce-sub"></div></div>
     <div id="lock-dot" hidden></div>
     <div id="banner" hidden></div>
     <div id="controls"></div>
@@ -63,6 +69,7 @@
         <button data-nav="controls">Controls</button>
       </nav>
       <div class="status" id="title-status"></div>
+      <div class="hint" id="device-hint" hidden>This game needs a keyboard and mouse.</div>
     </section>
 
     <section class="screen" data-screen="host">
@@ -112,6 +119,7 @@
         <span>Room code</span>
         <div class="room-code" id="lobby-code"></div>
         <button id="lobby-copy" class="small secondary">Copy</button>
+        <button id="lobby-link" class="small secondary">Copy Link</button>
       </div>
       <div class="lobby-rules" id="lobby-rules"></div>
       <div class="lobby-players">
@@ -137,6 +145,17 @@
         <button id="pause-controls" class="secondary">Controls</button>
         <button id="pause-leave" class="secondary">Leave</button>
       </nav>
+    </section>
+
+    <section class="screen" data-screen="results">
+      <h1 class="results-title" id="results-title">Victory</h1>
+      <div class="results-score"><span id="results-name-0"></span><b id="results-score">2 – 1</b><span id="results-name-1"></span></div>
+      <div class="hint" id="results-rules"></div>
+      <nav class="menu-row">
+        <button id="results-lobby" class="secondary">Back to Lobby</button>
+        <button id="results-rematch">Rematch</button>
+      </nav>
+      <div class="status" id="results-status"></div>
     </section>
 
     <section class="screen" data-screen="controls">
