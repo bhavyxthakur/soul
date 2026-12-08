@@ -12,7 +12,7 @@ const FIGHTER_FIELDS = [
   'x', 'z', 'yaw', 'prevX', 'prevZ', 'prevYaw', 'vx', 'vz',
   'state', 'stateTick', 'actionId', 'hitstop',
   'health', 'stamina', 'regenDelay', 'poise',
-  'guardPoise', 'guardRegenDelay', 'guardCooldown',
+  'guardPoise', 'guardRegenDelay', 'guardCooldown', 'stance', 'stanceRegenDelay',
   'walking', 'sprinting', 'lockTargetId',
   'dodgeHeldTicks', 'sprintedThisPress', 'sprintBlocked',
 ];

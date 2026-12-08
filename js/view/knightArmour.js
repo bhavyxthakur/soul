@@ -4,17 +4,16 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { surfaceSet } from '../world/textures.js';
 import { mulberry32 } from '../core/math.js';
 
-// The knights' bodies: full suits of plate built in code and bolted rigidly onto the animated
-// skeleton (each plate rides one bone, like real articulated armour), with mail at the joints
-// and capes / scarves that swing with simple hinge physics.
-// One armour style per weapon:
-//   greatsword — Ashen Knight: heavy full plate, great helm, broad layered pauldrons, long cape.
-//   katana     — Moonless Knight: dark lacquered plate, close helm with a crescent crest,
-//                flared neck guard, flowing scarf.
-//   rapier     — Thornveil Knight: slim polished plate with gold trim, plumed armet,
-//                half-cape over one shoulder.
-// Everything is authored in the skeleton's rest pose (T-pose, model space, facing +Z) in metres
-// and converted to each bone's local frame, so it follows the animation exactly.
+// The knights: a realistic full suit of plate skinned onto the animated skeleton (knightSuit.js),
+// finished in code with a helmet, armoured fists closed round the grip and cloth (capes, scarves,
+// plumes) that swings with simple hinge physics. One look per weapon:
+//   greatsword — Ashen Knight: blackened heavy plate, barrel great helm, long tattered cape.
+//   katana     — Moonless Knight: dark blued plate, close helm with a crescent crest, scarf.
+//   rapier     — Thornveil Knight: slim polished plate, plumed armet, half-cape.
+// Code-built parts are authored in the skeleton's rest pose (T-pose, model space, facing +Z) in
+// metres and ride one bone each.
+
+import { buildSuit } from './knightSuit.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -23,19 +22,19 @@ const sanitize = (n) => THREE.PropertyBinding.sanitizeNodeName(n);
 
 export const KNIGHT_STYLES = {
   greatsword: {
-    plate: 0x9da1aa, metalness: 0.62, roughness: 0.42,
-    trim: 0x8a6c3c, leather: 0x3a2a1e, chain: 0x6c6e76,
-    bulk: 1.1, pauldron: 0.155, helm: 'great', cloak: 'cape',
+    plate: 0xa6a8ae, metalness: 0.3, roughness: 0.78,
+    trim: 0x6e5532, leather: 0x2e221a, chain: 0x55575e,
+    bulk: 1.08, helm: 'great', cloak: 'cape', tabard: 0x2a2622,
   },
   katana: {
-    plate: 0x6e7588, metalness: 0.55, roughness: 0.32,
-    trim: 0xc09a48, leather: 0x241e20, chain: 0x5a5c66,
-    bulk: 0.97, pauldron: 0.125, helm: 'crescent', cloak: 'scarf',
+    plate: 0x98a4c0, metalness: 0.3, roughness: 0.7,
+    trim: 0xb08a40, leather: 0x241e20, chain: 0x4c4e58,
+    bulk: 1.0, helm: 'crescent', cloak: 'scarf', tabard: 0x14161e,
   },
   rapier: {
-    plate: 0xc4c8d2, metalness: 0.66, roughness: 0.3,
-    trim: 0xd0a850, leather: 0x4a2c1c, chain: 0x7a7c84,
-    bulk: 0.9, pauldron: 0.11, helm: 'armet', cloak: 'halfcape',
+    plate: 0xf0f2f6, metalness: 0.35, roughness: 0.6,
+    trim: 0xc8a050, leather: 0x4a2c1c, chain: 0x7a7c84,
+    bulk: 0.95, helm: 'armet', cloak: 'halfcape', tabard: 0x2a1418,
   },
 };
 
@@ -257,15 +256,22 @@ function makeMaterials(style, cloth, plateTint) {
   const metal = surfaceSet('armour', { seed: 51, color: [214, 214, 218], vary: 0.16, cracks: 6, moss: 0, normal: 1.4, rough: 0.5, base: 6, size: 256 });
   const std = (o) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o });
   return {
-    plate: std({
-      color: new THREE.Color(style.plate).multiply(new THREE.Color(plateTint)),
-      metalness: style.metalness, roughness: style.roughness,
+    plate: std({ // helmets: matched to the suit's plate
+      color: new THREE.Color(style.plate).multiply(new THREE.Color(plateTint)).multiply(new THREE.Color(0xa8b0c0)),
+      metalness: 0.5, roughness: 0.5,
       map: metal.map, normalMap: metal.normalMap, normalScale: new THREE.Vector2(0.6, 0.6),
+    }),
+    gauntlet: std({ // fists: darker worked steel
+      color: new THREE.Color(style.plate).multiply(new THREE.Color(plateTint)).multiply(new THREE.Color(0x6a7080)),
+      metalness: 0.6, roughness: 0.45,
+      map: metal.map, normalMap: metal.normalMap, normalScale: new THREE.Vector2(1, 1),
     }),
     trim: std({ color: style.trim, metalness: 0.7, roughness: 0.4 }),
     chain: std({ color: style.chain, metalness: 0.6, roughness: 0.65, map: metal.map, normalMap: metal.normalMap, normalScale: new THREE.Vector2(2, 2) }),
     leather: std({ color: style.leather, metalness: 0, roughness: 0.75 }),
+    glove: std({ color: 0x1a1512, metalness: 0, roughness: 0.8 }),
     cloth: std({ color: cloth, metalness: 0, roughness: 0.92 }),
+    tabard: std({ color: new THREE.Color(cloth).lerp(new THREE.Color(style.tabard ?? 0x1c1a1a), 0.45), metalness: 0, roughness: 0.95 }),
     void: std({ color: 0x050405, metalness: 0, roughness: 1 }),
   };
 }
@@ -274,7 +280,7 @@ function makeMaterials(style, cloth, plateTint) {
  * Build a knight's armour onto the skeleton.
  * @returns {{ materials: THREE.Material[], update(dt): void, dispose(): void }}
  */
-export function buildKnight(rest, U, style, cloth, plateTint = 0xffffff) {
+export function buildKnight(rest, U, style, cloth, plateTint = 0xffffff, suitSource = null) {
   const b = new ArmourBuilder(rest, U);
   const M = makeMaterials(style, cloth, plateTint);
   const k = style.bulk;
@@ -283,151 +289,25 @@ export function buildKnight(rest, U, style, cloth, plateTint = 0xffffff) {
   };
   const cloths = [];
 
-  // ── Torso ───────────────────────────────────────────────────────────────
-  {
-    const yb = J.chest.y - b.m(0.17);
-    const H = (J.neck.y + b.m(0.015) - yb) / b.U;
-    // Cuirass: breast and back plates in one shell, swelling over the chest, closing at the neck.
-    b.add('chest', M.plate, b.lathe(V(0, yb, b.m(0.01)), [
-      [0.13 * k, 0], [0.155 * k, 0.22 * H], [0.175 * k, 0.5 * H], [0.176 * k, 0.72 * H], [0.152 * k, 0.88 * H], [0.09, H],
-    ], { ex: 1.3, ez: 0.8 }));
-    // Bottom rim of the cuirass and a centre ridge (keel) down the breastplate.
-    b.add('chest', M.trim, b.lathe(V(0, yb, b.m(0.01)), [[0.132 * k, -0.004], [0.135 * k, 0.012], [0.131 * k, 0.026]], { ex: 1.3, ez: 0.8 }));
-    b.add('chest', M.plate, b.lathe(V(0, yb + b.m(0.06), b.m(0.01)), [[0.155 * k, 0], [0.179 * k, 0.24], [0.157 * k, 0.38]], { ex: 0.08, ez: 0.83, segs: 12, phiStart: -0.5, phiLength: 1 }));
+  // ── Body: the skinned suit of plate ─────────────────────────────────────
+  const suit = suitSource ? buildSuit(suitSource, rest, U, style, plateTint) : null;
+  if (suit) b.probes.push(...suit.probes);
 
-    // Abdomen lames (spine) and a leather belt with a buckle over the waist (hips).
-    const s0 = J.spine.y - b.m(0.05);
-    const lame = (y, r) => b.lathe(V(0, y, b.m(0.008)), [[r, 0], [r + 0.012, 0.045], [r + 0.004, 0.075]], { ex: 1.2, ez: 0.82 });
-    b.add('spine', M.plate, lame(s0, 0.126 * k));
-    b.add('spine', M.plate, lame(s0 + b.m(0.065), 0.128 * k));
-    b.add('spine', M.plate, lame(s0 + b.m(0.13), 0.13 * k));
-    const beltY = J.hips.y + b.m(0.015);
-    b.add('hips', M.leather, b.lathe(V(0, beltY, b.m(0.006)), [[0.128 * k, 0], [0.13 * k, 0.055]], { ex: 1.21, ez: 0.84 }));
-    b.add('hips', M.trim, b.rbox(V(0, beltY + b.m(0.028), b.m(0.006 + 0.13 * 0.84 * k + 0.004)), [0.055, 0.045, 0.014], { r: 0.004 }));
-    // Mail skirt under the belt.
-    b.add('hips', M.chain, b.lathe(V(0, beltY + b.m(0.01), b.m(0.006)), [[0.13 * k, 0], [0.142 * k, -0.07], [0.15 * k, -0.12]], { ex: 1.18, ez: 0.86 }));
-
-    // Gorget around the neck, flaring over the top of the cuirass.
-    const gy = J.neck.y - b.m(0.05);
-    b.add('chest', M.plate, b.lathe(V(0, gy, b.m(0.005)), [[0.165 * k, -0.005], [0.13, 0.03], [0.088, 0.06], [0.072, 0.1]], { ex: 1.12, ez: 0.92 }));
-    b.add('chest', M.trim, b.lathe(V(0, gy, b.m(0.005)), [[0.168 * k, -0.012], [0.17 * k, 0.0]], { ex: 1.12, ez: 0.92 }));
-    // Mail at the neck under the helmet.
-    b.add('head', M.chain, b.lathe(J.neck.clone(), [[0.078, -0.02], [0.07, 0.07]], {}));
-  }
-
-  // ── Arms ────────────────────────────────────────────────────────────────
-  for (const [side, s] of [['l', 1], ['r', -1]]) {
-    const sh = b.j(`upperarm.${side}`);
-    const el = b.j(`lowerarm.${side}`);
+  // ── Fists: armoured gauntlets closed round the grip (the suit's cuffs end at the wrist) ──
+  for (const [side] of [['l', 1], ['r', -1]]) {
     const wr = b.j(`wrist.${side}`);
+    const el = b.j(`lowerarm.${side}`);
     const hd = b.j(`hand.${side}`);
     const sl = b.j(`handslot.${side}`);
-    const arm = el.clone().sub(sh).normalize();
     const fore = wr.clone().sub(el).normalize();
     const along = (p, d, x) => p.clone().addScaledVector(d, b.m(x));
-    const P = style.pauldron;
-
-    // Pauldron: a domed shoulder cap with lames stepping down the arm.
-    const pc = b.at(sh, -s * 0.015, -0.01, 0);
-    const out = V(s * 0.5, 1, 0).normalize();
-    const shape = { sy: 0.62, sz: 1.22 };
-    b.add(`upperarm.${side}`, M.plate, b.cap(pc, P, { dir: out, theta: Math.PI * 0.56, ...shape }));
-    b.add(`upperarm.${side}`, M.trim, b.cap(b.at(pc, 0, 0.002, 0), P * 1.012, { dir: out, theta: Math.PI * 0.56, ...shape, rings: 12 }).scale(1, 1, 1));
-    b.add(`upperarm.${side}`, M.plate, b.cap(b.at(pc, 0, 0.004, 0), P * 1.02, { dir: out, theta: Math.PI * 0.5, ...shape }));
-    for (let i = 1; i <= 3; i++) {
-      // Lames stepping down the outside of the arm.
-      const c = along(b.at(pc, 0, -0.012 * i, 0), arm, 0.03 * i);
-      const d = V(s * (0.85 + 0.3 * i), 1 - 0.28 * i, 0).normalize();
-      b.add(`upperarm.${side}`, M.plate, b.cap(c, P * (0.97 - 0.07 * i), { dir: d, theta: Math.PI * 0.34, sy: 0.7, sz: 1.15 }));
-    }
-    if (style.helm === 'great') {
-      // Raised ridge (haute-piece) along the top of the heavy pauldron.
-      b.add(`upperarm.${side}`, M.trim, b.torus(pc, P * 1.0, 0.007, Math.PI * 0.62, { dir: V(s, 0, 0), front: V(0, 1, 0), spin: Math.PI * 0.19 }));
-    }
-    // Upper arm, elbow, forearm.
-    b.add(`upperarm.${side}`, M.chain, b.tube(along(sh, arm, 0.02), along(el, arm, -0.01), 0.058 * k, 0.052 * k));
-    b.add(`upperarm.${side}`, M.plate, b.tube(along(sh, arm, 0.07), along(el, arm, -0.035), 0.066 * k, 0.058 * k, { open: true }));
-    b.add(`upperarm.${side}`, M.trim, b.tube(along(el, arm, -0.04), along(el, arm, -0.032), 0.06 * k, 0.06 * k, { open: true }));
-    b.add(`lowerarm.${side}`, M.chain, b.cap(el, 0.05 * k, { theta: Math.PI, dir: arm }));
-    b.add(`lowerarm.${side}`, M.plate, b.cap(b.at(el, 0, 0, -0.02), 0.058 * k, { dir: V(0, 0, -1), theta: Math.PI * 0.5, sx: 1.15, front: UP }));
-    b.add(`lowerarm.${side}`, M.plate, b.cap(b.at(el, s * 0.03, 0, -0.03), 0.07, { dir: V(s * 0.5, 0, -1), theta: Math.PI * 0.27, sy: 1.25, front: UP }));
-    b.add(`lowerarm.${side}`, M.plate, b.tube(along(el, fore, 0.045), along(wr, fore, -0.005), 0.057 * k, 0.047 * k, { open: true, ez: 0.92 }));
-    b.add(`lowerarm.${side}`, M.chain, b.tube(along(el, fore, 0.0), along(wr, fore, -0.01), 0.05 * k, 0.04 * k));
-    // Gauntlet: flared cuff and an armoured fist closed round the grip.
-    b.add(`wrist.${side}`, M.plate, b.tube(along(wr, fore, -0.03), along(wr, fore, 0.05), 0.043, 0.06, { open: true }));
-    b.add(`wrist.${side}`, M.trim, b.tube(along(wr, fore, 0.045), along(wr, fore, 0.052), 0.061, 0.062, { open: true }));
+    b.add(`wrist.${side}`, M.gauntlet, b.tube(along(wr, fore, -0.01), along(wr, fore, 0.045), 0.04, 0.047, { open: true }));
     const handDir = sl.clone().sub(hd).setY(0).normalize();
-    const fist = along(b.at(sl, 0, 0.012, 0), handDir, -0.012);
-    b.add(`hand.${side}`, M.plate, b.rbox(fist, [0.078, 0.098, 0.09], { dir: handDir, front: FWD, r: 0.026 }));
-    b.add(`hand.${side}`, M.leather, b.rbox(b.at(fist, 0, -0.03, 0), [0.07, 0.07, 0.07], { dir: handDir, front: FWD, r: 0.022 }));
-    b.add(`hand.${side}`, M.plate, b.rbox(along(b.at(fist, 0, 0.012, 0), handDir, 0.04), [0.07, 0.03, 0.085], { dir: handDir, front: FWD, r: 0.012 }));
+    const fist = along(b.at(sl, 0, 0.01, 0), handDir, -0.012);
+    b.add(`hand.${side}`, M.gauntlet, b.rbox(fist, [0.074, 0.092, 0.086], { dir: handDir, front: FWD, r: 0.026 }));
+    b.add(`hand.${side}`, M.glove, b.rbox(b.at(fist, 0, -0.028, 0), [0.066, 0.066, 0.066], { dir: handDir, front: FWD, r: 0.022 }));
+    b.add(`hand.${side}`, M.gauntlet, b.rbox(along(b.at(fist, 0, 0.012, 0), handDir, 0.038), [0.066, 0.028, 0.08], { dir: handDir, front: FWD, r: 0.012 }));
     for (const [y, z] of [[0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]]) b.probe(`hand.${side}`, b.at(fist, 0, y, z));
-    b.probe(`lowerarm.${side}`, b.at(el, 0, 0, -0.08));
-    b.probe(`upperarm.${side}`, b.at(sh, s * 0.1, 0.07, 0));
-    b.probe(`upperarm.${side}`, b.at(sh, s * 0.06, 0, -0.15));
-    b.probe(`upperarm.${side}`, b.at(sh, s * 0.06, 0, 0.15));
-  }
-
-  // ── Legs ────────────────────────────────────────────────────────────────
-  for (const [side, s] of [['l', 1], ['r', -1]]) {
-    const hp = b.j(`upperleg.${side}`);
-    const kn = b.j(`lowerleg.${side}`);
-    const an = b.j(`foot.${side}`);
-    const to = b.j(`toes.${side}`);
-    const thigh = kn.clone().sub(hp).normalize();
-    const shin = an.clone().sub(kn).normalize();
-    const along = (p, d, x) => p.clone().addScaledVector(d, b.m(x));
-    const spacing = Math.abs(hp.x) / b.U;
-    const rt = Math.min(0.1 * k, spacing * 1.02);
-
-    // Thigh: mail, cuisse plate, and two tasset lames hanging from the waist over the front/outside.
-    b.add(`upperleg.${side}`, M.chain, b.tube(along(hp, thigh, -0.02), along(kn, thigh, -0.02), rt * 0.95, 0.066 * k));
-    b.add(`upperleg.${side}`, M.plate, b.tube(along(hp, thigh, 0.06), along(kn, thigh, -0.05), rt, 0.072 * k, { ez: 1.06, open: true }));
-    b.add(`upperleg.${side}`, M.trim, b.tube(along(kn, thigh, -0.056), along(kn, thigh, -0.048), 0.074 * k, 0.074 * k, { ez: 1.06, open: true }));
-    const phi = s > 0 ? [-0.7, 2.5] : [-1.8, 2.5];
-    for (let i = 0; i < 2; i++) {
-      const top = b.at(hp, s * 0.005, 0.07 - i * 0.085, 0.005);
-      b.add(`upperleg.${side}`, M.plate, b.lathe(top, [[rt + 0.028 + i * 0.006, 0], [rt + 0.035 + i * 0.006, -0.1]], { phiStart: phi[0], phiLength: phi[1], ez: 1.08 }));
-      b.add(`upperleg.${side}`, M.trim, b.lathe(top, [[rt + 0.035 + i * 0.006, -0.098], [rt + 0.036 + i * 0.006, -0.108]], { phiStart: phi[0], phiLength: phi[1], ez: 1.08 }));
-    }
-    // Knee: poleyn with a side wing.
-    b.add(`lowerleg.${side}`, M.chain, b.cap(kn, 0.064 * k, { theta: Math.PI }));
-    b.add(`lowerleg.${side}`, M.plate, b.cap(b.at(kn, 0, 0, 0.012), 0.075 * k, { dir: FWD, front: UP, theta: Math.PI * 0.5, sy: 1.15 }));
-    b.add(`lowerleg.${side}`, M.trim, b.cap(b.at(kn, 0, 0, 0.06 * k), 0.024, { dir: FWD, front: UP, theta: Math.PI * 0.5 }));
-    b.add(`lowerleg.${side}`, M.plate, b.cap(b.at(kn, s * 0.04, 0, 0.0), 0.062, { dir: V(s, 0, 0.35), front: UP, theta: Math.PI * 0.3, sy: 1.3 }));
-    // Greave: shaped to the calf.
-    const g0 = along(kn, shin, 0.03);
-    const L = an.distanceTo(kn) / b.U - 0.03; // knee guard → ankle, metres
-    b.add(`lowerleg.${side}`, M.plate, b.lathe(g0, [
-      [0.066 * k, 0], [0.074 * k, 0.27 * L], [0.066 * k, 0.6 * L], [0.054 * k, 0.92 * L], [0.053 * k, L],
-    ], { axis: shin, front: FWD, ez: 1.05 }));
-    b.add(`lowerleg.${side}`, M.chain, b.tube(along(kn, shin, -0.02), along(an, shin, 0.02), 0.06 * k, 0.048));
-    // Sabaton: ankle cuff, laminated foot and a pointed toe cap.
-    const sole = Math.min(to.y, an.y) + b.m(0.007); // sole on the floor in the standing pose
-    const heel = V(an.x, sole, an.z - b.m(0.055));
-    const ball = V(to.x, sole, to.z);
-    const len = (ball.z - heel.z) / b.U;
-    b.add(`foot.${side}`, M.plate, b.tube(b.at(an, 0, -0.04, 0), b.at(an, 0, 0.07, 0), 0.058, 0.055, { ez: 1.1, open: true }));
-    const footC = V(an.x, sole + b.m(0.045), (heel.z + ball.z) / 2);
-    b.add(`foot.${side}`, M.plate, b.rbox(footC, [0.1, 0.09, len + 0.02], { r: 0.03 }));
-    b.add(`foot.${side}`, M.trim, b.rbox(b.at(footC, 0, -0.04, 0), [0.096, 0.014, len + 0.03], { r: 0.006 }));
-    b.add(`toes.${side}`, M.plate, b.rbox(V(to.x, sole + b.m(0.032), to.z + b.m(0.04)), [0.096, 0.062, 0.1], { r: 0.028 }));
-    b.add(`toes.${side}`, M.plate, b.cap(V(to.x, sole + b.m(0.031), to.z + b.m(0.085)), 0.044, { dir: FWD, front: UP, theta: Math.PI * 0.5, sy: 0.7 }));
-    b.probe(`foot.${side}`, heel);
-    b.probe(`foot.${side}`, V(heel.x + b.m(s * 0.045), sole, heel.z));
-    b.probe(`foot.${side}`, ball);
-    b.probe(`toes.${side}`, V(to.x, sole, to.z + b.m(0.1)));
-    b.probe(`toes.${side}`, V(to.x + b.m(0.045), sole, to.z + b.m(0.06)));
-    b.probe(`toes.${side}`, V(to.x - b.m(0.045), sole, to.z + b.m(0.06)));
-    b.probe(`lowerleg.${side}`, b.at(kn, 0, 0, 0.088));
-    b.probe(`lowerleg.${side}`, along(kn, shin, 0.2).add(V(0, 0, -b.m(0.075))));
-  }
-
-  // Torso extremities.
-  for (const [x, z] of [[0, -0.15], [0, 0.15], [0.2, 0], [-0.2, 0], [0.13, -0.1], [-0.13, -0.1]]) {
-    b.probe('chest', b.at(V(0, J.chest.y, 0), x * k, 0.02, z * k));
-    b.probe('spine', b.at(V(0, J.spine.y, 0), x * k * 0.85, 0, z * k * 0.9));
-    b.probe('hips', b.at(V(0, J.hips.y, 0), x * k * 0.9, -0.08, z * k));
   }
 
   // ── Helmet ──────────────────────────────────────────────────────────────
@@ -528,8 +408,26 @@ export function buildKnight(rest, U, style, cloth, plateTint = 0xffffff) {
     ], M.cloth, { limits: [[0.12, 1.2], [-0.05, 0.8]], drag: 0.3, seed: 9 }));
   }
 
+  // Tabard: cloth panels hanging from the belt over the tassets, ragged at the hem (the capes hang
+  // behind, so the back panel is only worn without one).
+  if (suit) {
+    const W = suit.waist;
+    cloths.push(new ClothChain(b, 'hips', V(0, W.y, W.front + b.m(0.006)), Math.PI, [
+      { w0: 0.22, w1: 0.25, h: 0.2, bend: -0.04 },
+      { w0: 0.25, w1: 0.26, h: 0.2, bend: -0.03 },
+      { w0: 0.26, w1: 0.24, h: 0.16 },
+    ], M.tabard, { tattered: true, limits: [[0.2, 1.1], [-0.15, 0.7]], drag: 0.22, stiff: 12, seed: 21 }));
+    if (style.cloak === 'scarf') {
+      cloths.push(new ClothChain(b, 'hips', V(0, W.y, W.back - b.m(0.006)), 0, [
+        { w0: 0.24, w1: 0.27, h: 0.2, bend: 0.04 },
+        { w0: 0.27, w1: 0.27, h: 0.2, bend: 0.03 },
+        { w0: 0.27, w1: 0.25, h: 0.14 },
+      ], M.tabard, { tattered: true, limits: [[0.2, 1.1], [-0.15, 0.7]], drag: 0.22, stiff: 12, seed: 23 }));
+    }
+  }
+
   const meshes = b.attach();
-  const materials = Object.values(M);
+  const materials = [...Object.values(M), ...(suit ? [suit.material] : [])];
   const probes = b.probes;
   return {
     materials,
@@ -548,7 +446,8 @@ export function buildKnight(rest, U, style, cloth, plateTint = 0xffffff) {
         mesh.geometry.dispose();
       }
       for (const c of cloths) c.dispose();
-      for (const m of materials) m.dispose();
+      suit?.dispose();
+      for (const m of Object.values(M)) m.dispose();
     },
   };
 }

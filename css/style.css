@@ -80,6 +80,10 @@ html, body {
 .stat-bar.gp .fill { background: linear-gradient(#c8a45a, #8a6a30); }
 .stat-bar.gp.low .fill { background: linear-gradient(#c0662e, #7e2c10); }
 .stat-bar.enemy-gp { width: 40%; margin: 4px auto 0; }
+/* Stance (poise) damage taken: fills toward a stance break; shows only while it is building */
+.stat-bar.sp { width: min(200px, 26vw); height: 3px; margin-top: 4px; }
+.stat-bar.sp .fill { background: linear-gradient(#e8e2d0, #a09a8a); }
+.stat-bar.sp.high .fill { background: linear-gradient(#ffd27a, #d0772a); }
 
 #lock-dot {
   position: absolute;

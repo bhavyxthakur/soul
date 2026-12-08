@@ -64,6 +64,17 @@ export const CONFIG = {
     sprintDrainPerSec: 12, // walking and running are free; only sprinting drains
   },
 
+  // Stance (poise): every unblocked hit adds its poise damage (× the weapon's stanceMul); at max
+  // the stance breaks — a long stagger that opens the victim to a finisher. Refills after a pause.
+  stance: {
+    max: 210,
+    regenDelayTicks: 90,
+    regenPerSec: 45,
+    breakTicks: 72,
+    breakHitstopExtra: 4,
+    counterMul: 1.25,  // counter hits (catching a swing) hit the stance harder
+  },
+
   combat: {
     counterDamageMul: 1.15, // hitting a fighter mid-attack (weapons may override: counterMul)
   },
@@ -165,7 +176,8 @@ export const CONFIG = {
   },
 
   character: {
-    model: 'assets/models/Knight.glb',
+    model: 'assets/models/Knight.glb',        // animated skeleton (its own meshes are hidden)
+    armour: 'assets/models/KnightArmour.glb', // suit of plate skinned onto that skeleton
     // Player colours (capes, scarves, plumes, cords), so two knights are easy to tell apart,
     // and a tint on the armour (player 2's steel is a little warmer).
     playerCloth: [0x8a141c, 0x1f4690],

@@ -59,40 +59,52 @@ function finish(group, baseY, tipY, offhandY = null) {
   return group;
 }
 
-/** Ashen Greatsword: a crude, oversized slab of iron. ~2.4 m overall. */
+/**
+ * Ashen Greatsword: less a sword than a slab of raw iron — far too big, too thick and too heavy,
+ * edges hammered rather than honed and notched from use, held in two hands. ~2.3 m overall.
+ */
 export function createGreatsword() {
   const g = new THREE.Group();
   const dark = PAL.darkIron();
+  const slab = mat(0x5c5a5e, 0.55, 0.68); // dull, pitted iron
 
-  part(g, new THREE.CylinderGeometry(0.028, 0.03, 0.5, 12), PAL.leather(), -0.18);
-  for (let i = 0; i < 3; i++) part(g, new THREE.CylinderGeometry(0.034, 0.034, 0.03, 12), dark, -0.36 + i * 0.16);
-  part(g, new THREE.IcosahedronGeometry(0.06, 1), dark, -0.47);
-  // Heavy crossguard with blocky ends.
-  part(g, new THREE.BoxGeometry(0.42, 0.08, 0.1), dark, 0.1);
-  for (const x of [-0.23, 0.23]) part(g, new THREE.BoxGeometry(0.08, 0.13, 0.12), dark, 0.1, (m) => (m.position.x = x));
+  // Long two-hand grip (leather over a wooden core), iron collars and a heavy pommel.
+  part(g, new THREE.CylinderGeometry(0.03, 0.032, 0.52, 12), PAL.leather(), -0.2);
+  for (const y of [-0.44, -0.2, 0.04]) part(g, new THREE.CylinderGeometry(0.036, 0.036, 0.028, 12), dark, y);
+  part(g, new THREE.CylinderGeometry(0.05, 0.062, 0.07, 10), dark, -0.5);
+  // Plain, brutal crossguard: a thick iron bar.
+  part(g, new THREE.BoxGeometry(0.46, 0.075, 0.11), dark, 0.1);
+  for (const x of [-0.24, 0.24]) part(g, new THREE.BoxGeometry(0.06, 0.1, 0.12), dark, 0.1, (m) => (m.position.x = x));
 
-  // Broad, thick blade with a chipped, angled tip.
-  part(
-    g,
-    extrudedBlade(
-      [
-        [-0.15, 0.14], [0.15, 0.14], [0.142, 1.7], [0.11, 1.78],
-        [0.04, 1.98], [-0.142, 1.86], [-0.15, 1.2],
-      ],
-      0.05,
-      0.016,
-    ),
-    PAL.iron(),
-  );
-  // Dark fuller, ricasso plate and a couple of rivets.
-  part(g, new THREE.BoxGeometry(0.055, 1.25, 0.078), dark, 0.88);
-  part(g, new THREE.BoxGeometry(0.31, 0.17, 0.08), dark, 0.24);
-  for (const x of [-0.09, 0.09]) part(g, new THREE.CylinderGeometry(0.02, 0.02, 0.1, 12), PAL.gold(), 0.24, (m) => {
+  // The slab: broad and parallel-sided almost to the end, a blunt angled tip; the edges are
+  // notched with chips and dents (fixed pattern, so both players' swords look the same).
+  const W = 0.165;
+  const pts = [[-W, 0.14], [W, 0.14]];
+  const notch = (side, y, depth) => {
+    const x = side * W;
+    pts.push([x, y - 0.03], [x - side * depth, y], [x, y + 0.025]);
+  };
+  // right edge, bottom → top
+  notch(1, 0.62, 0.02);
+  notch(1, 1.15, 0.028);
+  notch(1, 1.58, 0.016);
+  pts.push([W, 1.86], [W - 0.03, 1.98], [0.06, 2.08], [-0.05, 2.06]);
+  // left edge, top → bottom
+  const left = [];
+  for (const [y, d] of [[1.7, 0.022], [1.28, 0.018], [0.86, 0.03], [0.4, 0.014]]) {
+    left.push([-W, y + 0.025], [-W + d, y], [-W, y - 0.03]);
+  }
+  pts.push([-W, 1.92], ...left);
+  part(g, extrudedBlade(pts, 0.062, 0.012), slab);
+  // Hammer-forged ridge down the middle and a riveted reinforcing plate above the guard.
+  part(g, new THREE.BoxGeometry(0.05, 1.72, 0.082), dark, 1.0);
+  part(g, new THREE.BoxGeometry(0.33, 0.2, 0.085), dark, 0.25);
+  for (const x of [-0.11, 0.11]) part(g, new THREE.CylinderGeometry(0.018, 0.018, 0.1, 10), PAL.iron(), 0.25, (m) => {
     m.position.x = x;
     m.rotation.x = Math.PI / 2;
   });
 
-  return finish(g, 0.3, 1.92, -0.16);
+  return finish(g, 0.3, 2.0, -0.17);
 }
 
 /** Moonless Katana: slender curved blade, black wrapped grip, dark iron guard. ~1.25 m overall. */
@@ -162,7 +174,8 @@ export function createRapier() {
     PAL.steel(),
   );
 
-  return finish(g, 0.25, 1.16, -0.15); // off hand cups the pommel for two-handed thrusts
+  g.userData.offhandPose = 'behind'; // fought one-handed, the off hand behind the back
+  return finish(g, 0.25, 1.16);
 }
 
 export const WEAPON_MODELS = {

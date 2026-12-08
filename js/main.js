@@ -80,13 +80,17 @@ const loaded = whenAllLoaded((done, total) => {
 const layout = createArenaLayout();
 const arena = createArena(scene, renderer, layout);
 let gltf;
+let suit;
 gltfLoader.load(CONFIG.character.model, (g) => (gltf = g));
+gltfLoader.load(CONFIG.character.armour, (g) => (suit = g));
 try {
   await loaded;
 } catch (err) {
   $('loading-text').textContent = err.message;
   throw err;
 }
+
+gltf.userData.suit = suit; // the knights' plate armour rides with the skeleton's glTF
 
 // ── Persistent context ────────────────────────────────────────────────────
 const bindings = new Bindings();

@@ -85,7 +85,15 @@ export class Session {
     // Gameplay events → effects, camera shake, sound hooks.
     for (const e of events) {
       audio.onEvent(e, this.local.id);
-      if (e.type === 'hit') {
+      if (e.type === 'poiseBreak') {
+        // Stance broken: a hit plus a big burst; the victim reels, open to a finisher.
+        const atk = this.views.get(e.attacker).position;
+        vfx.hit(e, atk);
+        vfx.guard(e, atk, 'guardBreak');
+        this.views.get(e.defender).onHit(0xffc040);
+        if (e.attacker === this.local.id) this.hud.popup('Poise Break', 'break');
+        if (e.attacker === this.local.id || e.defender === this.local.id) this.tpCamera.shake(0.1);
+      } else if (e.type === 'hit') {
         vfx.hit(e, this.views.get(e.attacker).position);
         this.views.get(e.defender).onHit(e.counter ? 0xffb020 : undefined);
         if (e.counter) {

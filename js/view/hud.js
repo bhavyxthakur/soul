@@ -87,6 +87,10 @@ export class Hud {
     this.stBar = document.getElementById('st-bar');
     this.gpBar = document.getElementById('gp-bar');
     this.gpFill = document.getElementById('gp-fill');
+    this.spBar = document.getElementById('sp-bar');
+    this.spFill = document.getElementById('sp-fill');
+    this.enemySp = document.getElementById('enemy-sp');
+    this.enemySpFill = document.getElementById('enemy-sp-fill');
     this.enemyGp = document.getElementById('enemy-gp');
     this.enemyGpFill = document.getElementById('enemy-gp-fill');
     this.enemy = document.getElementById('enemy');
@@ -170,18 +174,30 @@ export class Hud {
     bar.classList.toggle('low', ratio < 0.35);
   }
 
+  /** Stance bar: stance damage taken, shown while it is building toward a break. */
+  updateStanceBar(bar, fill, sim) {
+    const ratio = Math.min(1, sim.stance / CONFIG.stance.max);
+    const show = ratio > 0.001;
+    if (bar.hidden === show) bar.hidden = !show;
+    if (!show) return;
+    setWidth(fill, ratio);
+    bar.classList.toggle('high', ratio > 0.65);
+  }
+
   update(dt, player, opponent, camera, lockTargetPosition) {
     const maxHp = CONFIG.fighter.maxHealth;
     this.hp.update(dt, player.health / maxHp);
     setWidth(this.stFill, player.stamina / CONFIG.stamina.max);
     this.stBar.classList.toggle('empty', player.stamina <= 0);
     this.updateGuardBar(this.gpBar, this.gpFill, player);
+    this.updateStanceBar(this.spBar, this.spFill, player);
 
     this.enemy.hidden = !opponent;
     if (opponent) {
       setText(this.enemyName, opponent.name);
       this.enemyHp.update(dt, opponent.sim.health / maxHp);
       this.updateGuardBar(this.enemyGp, this.enemyGpFill, opponent.sim);
+      this.updateStanceBar(this.enemySp, this.enemySpFill, opponent.sim);
     }
 
     if (lockTargetPosition) {

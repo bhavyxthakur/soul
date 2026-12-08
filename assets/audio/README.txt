@@ -19,6 +19,7 @@ Sound names (file name without extension):
   block                   a hit blocked by the guard
   deflect                 perfect deflect (the big "clang")
   guard_break             guard broken: the defender is stunned
+  poise_break             stance broken by hits: the victim reels, open to a finisher
   finisher_greatsword     greatsword finisher starts (front-flip cleave)
   finisher_katana         katana finisher starts (sliding draw-cut)
   finisher_rapier         rapier finisher starts (pirouette thrust)

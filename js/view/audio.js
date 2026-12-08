@@ -83,6 +83,7 @@ export const audio = {
       case 'block': this.play('block'); break;
       case 'deflect': this.play('deflect'); break;
       case 'guardBreak': this.play('guard_break'); break;
+      case 'poiseBreak': this.play('poise_break'); break;
       case 'finisherStart': this.play(`finisher_${e.weapon}`); break;
       case 'finisher': this.play('finisher_hit'); break;
       case 'death': this.play('death'); break;

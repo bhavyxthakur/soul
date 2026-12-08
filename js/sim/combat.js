@@ -65,22 +65,28 @@ export function resolveHits(world) {
     const a = action.def;
     const c = a.charge;
     const counterMul = counter ? atk.weapon.counterMul ?? CONFIG.combat.counterDamageMul : 1;
+    const poiseDamage = a.poiseDamage * (c ? 1 + (c.poiseMul - 1) * charge : 1);
+    const W = atk.weapon;
     const hit = {
       damage: Math.round(a.damage * (c ? 1 + (c.damageMul - 1) * charge : 1) * counterMul),
-      poiseDamage: a.poiseDamage * (c ? 1 + (c.poiseMul - 1) * charge : 1),
+      poiseDamage,
+      stanceDamage: poiseDamage * (W.stanceMul ?? 1) * (counter ? CONFIG.stance.counterMul : 1),
+      guardDamage: poiseDamage * (W.guardPoiseMul ?? 1),
       staggerTicks: a.staggerTicks,
       knockback: a.knockback,
     };
     const hpBefore = def.health;
     action.hitIds.add(def.id);
-    // 'hit' | 'death' | 'block' | 'deflect' | 'guardBreak'
+    // 'hit' | 'death' | 'block' | 'deflect' | 'guardBreak' | 'poiseBreak'
     const outcome = def.receiveHit(atk, hit, world);
     const guarded = outcome === 'block' || outcome === 'deflect' || outcome === 'guardBreak';
-    const stop = outcome === 'deflect' ? CONFIG.guard.deflectHitstopTicks : outcome === 'block' ? Math.ceil(a.hitstopTicks * 0.6) : a.hitstopTicks;
+    const stop = outcome === 'deflect' ? CONFIG.guard.deflectHitstopTicks
+      : outcome === 'block' ? Math.ceil(a.hitstopTicks * 0.6)
+        : outcome === 'poiseBreak' ? a.hitstopTicks + CONFIG.stance.breakHitstopExtra : a.hitstopTicks;
     atk.hitstop = Math.max(atk.hitstop, stop);
     def.hitstop = Math.max(def.hitstop, stop);
     world.emit({
-      type: guarded ? outcome : 'hit',
+      type: guarded || outcome === 'poiseBreak' ? outcome : 'hit',
       attacker: atk.id,
       aid, // the attack's action id (stable across rollback re-simulation)
       defender: def.id,

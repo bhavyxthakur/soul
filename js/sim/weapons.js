@@ -12,6 +12,8 @@
 //   trailColor                                swing trail tint (presentation)
 //   counterMul                                damage × when hitting a fighter mid-attack
 //                                             (default CONFIG.combat.counterDamageMul)
+//   stanceMul                                 poise damage × dealt to the victim's stance (default 1)
+//   guardPoiseMul                             poise damage × dealt to a raised guard (default 1)
 //
 // Attack fields
 //   startup / active / recovery   frame data (ticks)
@@ -53,6 +55,7 @@ export const WEAPONS = {
     // Heavy, slow, huge reach. Hyper armor wins trades against fast pokes,
     // but long recovery leaves a punish window if it whiffs or gets rolled.
     mobility: { speedMul: 0.95, rollDistanceMul: 0.94 },
+    guardPoiseMul: 1.15, // the slab batters guards down
     idleClip: '2H_Melee_Idle',
     trailColor: 0xffd9a0,
     // Front-flipping overhead cleave: leaps over the gap, flips once, and buries the blade.
@@ -181,6 +184,7 @@ export const WEAPONS = {
     // it wins by punishing recovery and whiffs. Cheap swings, but a 3-hit string
     // still leaves the wielder rollable between hits and drains stamina.
     mobility: { speedMul: 1.05, rollDistanceMul: 1.0 },
+    stanceMul: 1.1,
     idleClip: 'Idle',
     trailColor: 0xbfd8ff,
     // Sliding draw-cut: dashes low straight through the opponent and stops behind them.
@@ -303,11 +307,14 @@ export const WEAPONS = {
   rapier: {
     id: 'rapier',
     name: 'Thornveil Rapier',
-    description: 'A needle of pale steel behind a swept hilt. Lightning thrusts that barely tire the arm and bite deep into an opening. Each wound is shallow, and a raised guard holds firm against it.',
-    // Fastest and cheapest weapon, longest light reach, but lowest damage and poise damage,
-    // narrow thrusts (sidestep / roll to the side), no hyper armor. Its strength is counter
-    // hits: catching an opponent mid-swing deals 40 % extra damage.
+    description: 'A needle of pale steel behind a swept hilt, fought one-handed in the duellist’s stance. Lightning thrusts that pierce poise: a few clean hits and even the heaviest knight reels open. Each wound is shallow, and a raised guard turns the point aside.',
+    // Fastest and cheapest weapon, but the lowest damage and narrow thrusts (sidestep / roll to
+    // the side), no hyper armor. Its edge is poise: piercing thrusts wear the stance down faster
+    // than any other weapon (stance break → finisher) — even through hyper armor, which soaks the
+    // stagger but not the stance damage — and counter hits deal 40 % extra damage. Guards shrug it off.
     mobility: { speedMul: 1.1, rollDistanceMul: 1.06 },
+    stanceMul: 1.55,
+    guardPoiseMul: 0.65,
     idleClip: 'Idle',
     trailColor: 0xffc8d8,
     counterMul: 1.4,
@@ -324,30 +331,30 @@ export const WEAPONS = {
     },
     attacks: {
       light1: {
-        startup: 10, active: 4, recovery: 18,
-        damage: 56, poiseDamage: 20, staminaCost: 9,
-        staggerTicks: 20, knockback: 0.2, hitstopTicks: 2,
+        startup: 9, active: 4, recovery: 17,
+        damage: 56, poiseDamage: 28, staminaCost: 9,
+        staggerTicks: 19, knockback: 0.2, hitstopTicks: 2,
         reach: 2.4, innerRadius: 0.2, arc: [7, -7],
         lunge: { distance: 0.6, from: 2, to: 12 },
         trackingTicks: 9, trackingSpeed: 8,
-        comboFrom: 22, dodgeCancelFrom: 22,
+        comboFrom: 21, dodgeCancelFrom: 21,
         next: 'light2',
         anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
       },
       light2: {
-        startup: 10, active: 4, recovery: 18,
-        damage: 58, poiseDamage: 20, staminaCost: 9,
+        startup: 9, active: 4, recovery: 17,
+        damage: 58, poiseDamage: 28, staminaCost: 9,
         staggerTicks: 20, knockback: 0.2, hitstopTicks: 2,
         reach: 2.4, innerRadius: 0.2, arc: [-7, 7],
         lunge: { distance: 0.6, from: 2, to: 12 },
         trackingTicks: 9, trackingSpeed: 8,
-        comboFrom: 22, dodgeCancelFrom: 22,
+        comboFrom: 20, dodgeCancelFrom: 21,
         next: 'light3',
         anim: { clip: 'Dualwield_Melee_Attack_Stab', contact: [0.35, 0.44] },
       },
       light3: {
         startup: 13, active: 5, recovery: 26,
-        damage: 70, poiseDamage: 30, staminaCost: 11,
+        damage: 70, poiseDamage: 36, staminaCost: 11,
         staggerTicks: 24, knockback: 0.35, hitstopTicks: 3,
         reach: 2.2, innerRadius: 0.2, arc: [45, -50],
         lunge: { distance: 0.5, from: 3, to: 16 },
@@ -358,7 +365,7 @@ export const WEAPONS = {
       },
       heavy: {
         startup: 22, active: 4, recovery: 34,
-        damage: 115, poiseDamage: 48, staminaCost: 20,
+        damage: 115, poiseDamage: 60, staminaCost: 20,
         staggerTicks: 30, knockback: 0.6, hitstopTicks: 5,
         reach: 2.95, innerRadius: 0.2, arc: [5, -5], // long lunging thrust
         lunge: { distance: 1.8, from: 8, to: 26 },
@@ -371,7 +378,7 @@ export const WEAPONS = {
       // Combo ender: a quick flèche, a dash through the gap.
       comboHeavy: {
         startup: 16, active: 4, recovery: 30,
-        damage: 95, poiseDamage: 40, staminaCost: 16,
+        damage: 95, poiseDamage: 50, staminaCost: 16,
         staggerTicks: 28, knockback: 0.5, hitstopTicks: 4,
         reach: 2.8, innerRadius: 0.2, arc: [5, -5],
         lunge: { distance: 2.2, from: 4, to: 20 },
@@ -382,7 +389,7 @@ export const WEAPONS = {
       },
       sprintLight: {
         startup: 12, active: 4, recovery: 22,
-        damage: 72, poiseDamage: 26, staminaCost: 11,
+        damage: 72, poiseDamage: 32, staminaCost: 11,
         staggerTicks: 24, knockback: 0.35, hitstopTicks: 3,
         reach: 2.5, innerRadius: 0.2, arc: [6, -6],
         lunge: { distance: 2.0, from: 0, to: 16 },
@@ -393,7 +400,7 @@ export const WEAPONS = {
       },
       rollLight: {
         startup: 9, active: 4, recovery: 18,
-        damage: 52, poiseDamage: 18, staminaCost: 8,
+        damage: 52, poiseDamage: 26, staminaCost: 8,
         staggerTicks: 20, knockback: 0.2, hitstopTicks: 2,
         reach: 2.35, innerRadius: 0.2, arc: [6, -6],
         lunge: { distance: 0.8, from: 0, to: 12 },
@@ -405,7 +412,7 @@ export const WEAPONS = {
       jumpLight: {
         air: true,
         startup: 13, active: 4, recovery: 24,
-        damage: 80, poiseDamage: 45, staminaCost: 13,
+        damage: 80, poiseDamage: 50, staminaCost: 13,
         staggerTicks: 26, knockback: 0.35, hitstopTicks: 4,
         reach: 2.2, innerRadius: 0, arc: [8, -8],
         trackingTicks: 10, trackingSpeed: 7,
@@ -413,11 +420,11 @@ export const WEAPONS = {
         next: 'light1',
         anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
       },
-      // Plunging double-handed thrust.
+      // Plunging thrust.
       jumpHeavy: {
         air: true,
         startup: 18, active: 5, recovery: 32,
-        damage: 125, poiseDamage: 70, staminaCost: 20,
+        damage: 125, poiseDamage: 75, staminaCost: 20,
         staggerTicks: 34, knockback: 0.6, hitstopTicks: 6,
         reach: 2.4, innerRadius: 0, arc: [8, -8],
         trackingTicks: 12, trackingSpeed: 6,

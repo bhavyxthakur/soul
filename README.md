@@ -22,17 +22,20 @@ your opponent rather than mashing buttons.
 - 🗡️ **Three weapons, three playstyles**
   - **Ashen Greatsword:** slow, brutal, with hyper armor that lets you swing through hits.
   - **Moonless Katana:** fast, precise and relentless.
-  - **Thornveil Rapier:** lightning thrusts that barely cost stamina. It deals the least damage, but hits hardest on a **counter**.
+  - **Thornveil Rapier:** fought one-handed in a duellist's stance. The fastest, cheapest thrusts in the game, and they **pierce poise**: a few clean hits break even a greatsword knight's stance. It deals the least damage, raised guards shrug it off, and it hits hardest on a **counter**.
 - 🌀 **Fluid soulslike combat:** light combos with heavy enders, chargeable heavy attacks, running attacks, roll attacks, jump attacks, rolls with invincibility frames, a backstep, sprint, lock-on and stamina.
 - ⛓️ **Combos that keep up with your fingers:** the game remembers your next two presses and plays them in order, so light → light → heavy or attack → roll come out exactly as you typed them.
-- 💀 **Finishers:** break your opponent's guard and finish them in style.
+- 💀 **Finishers:** break your opponent's guard or poise and finish them in style.
   - The **Ashen Greatsword** front-flips into a crushing cleave.
   - The **Moonless Katana** slides straight through its victim with a draw-cut.
   - The **Thornveil Rapier** pirouettes into a piercing thrust.
 - 🛡️ **Guard & deflect:** tap guard right before a hit to **deflect** it and leave the attacker open. Guard too late and you only **block**: you take some damage, and your guard can break.
 - 🌐 **Online with a friend:** host a room, share a link, play. The connection runs directly between your two browsers.
 - ⚡ **Rollback netcode:** the same technique fighting games use, so the game stays responsive even with some lag.
-- 🛡️ **Three knights, one per sword:** the greatsword wields a heavy great-helm knight with a tattered cape, the katana a lean knight in dark lacquered plate with a crescent crest and scarf, the rapier a duellist in bright plate with a plumed armet and half-cape. Every knight has adult proportions and grips two-handed swords with both hands.
+- 🛡️ **Three knights, one per sword,** in realistic full plate with adult proportions:
+  - **Ashen Knight** (greatsword): ashen plate, barrel great helm, tattered cape; the huge iron slab is held in both hands.
+  - **Moonless Knight** (katana): dark blued plate, crescent-crested helm, scarf and tabards; the katana is wielded one-handed.
+  - **Thornveil Knight** (rapier): polished plate, plumed armet, half-cape; one hand on the rapier, the other behind the back like a fencer.
 - 🩸 **Dark gothic look:** armoured knights in a blood-stained cathedral ruin under a cold moon, with dead trees, fog, firelit braziers, filmic colour grading and blood that pools where it falls.
 - 🏆 **Ranked-style matches:** single round, best of 3 or best of 5, with a round timer, announcer calls and instant rematches.
 - 🎯 **Training ground:** practise against a dummy that can idle, strafe, roll, attack, mash full combos, guard or deflect.
@@ -84,7 +87,8 @@ and change any of them. Each action has two slots, and every key and mouse butto
 - **Rolls** make you invincible for most of the roll. Time them right and you go straight through an attack.
 - **Deflect:** tap guard just before a blow lands. You take no damage and the attacker staggers back, wide open for a punish. Mashing the button shrinks the timing window.
 - **Block:** a guard raised too early only blocks. You take 30% damage and your **guard poise** (the gold bar) drains. When it runs out, your guard breaks and you're stunned.
-- **Finishers:** when a guard breaks, step in and attack (the **Finisher** prompt appears). Both fighters are locked into the move; it deals heavy but fair damage (15–19% of max health), then the victim gets back up.
+- **Poise:** every hit that lands wears down your stance (the thin bar under your health), even through hyper armor. If it fills, your stance breaks: you reel, wide open to a finisher. It recovers if you avoid hits for a moment. Rapier thrusts break poise fastest; blocked hits don't count.
+- **Finishers:** when a guard or stance breaks, step in and attack (the **Finisher** prompt appears). Both fighters are locked into the move; it deals heavy but fair damage (15–19% of max health), then the victim gets back up.
 - **Jump attacks** hit hard and crush guards: a greatsword jump heavy breaks a full guard in one blow.
 - **Running and rolling attacks:** attack while sprinting for a lunging strike, or attack out of a roll for a quick counter.
 - **Combos:** keep pressing light to chain your weapon's string. Press heavy during a string for a faster **combo ender**: the greatsword's spinning cleave, the katana's rising double cut, the rapier's dashing lunge.
@@ -110,7 +114,7 @@ See [LICENSE](LICENSE). Third-party assets and libraries keep their own licenses
 - **Deterministic 60 Hz simulation** with GGPO-style rollback netcode
 - Plain JavaScript, HTML and CSS, with no framework and no build step
 
-The skeleton and animations come from the free CC0 **KayKit** Adventurers pack. The knights' armour, the arena, sky, textures and all three weapons are built in code. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
+The skeleton and animations come from the free CC0 **KayKit** Adventurers pack, and the knights' suit of plate is a free CC0 model from **Mint**, skinned onto that skeleton in code. Helmets, gauntlets, cloth, the arena, sky, textures and all three weapons are built in code. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
 
 <details>
 <summary><b>Project structure</b></summary>
@@ -127,7 +131,7 @@ js/view/              visuals: characters, camera, HUD, effects, sound hooks
 js/world/             the arena
 js/ui/menu.js         menu screens
 tools/balance.mjs     weapon balance report (node tools/balance.mjs)
-assets/               the animated skeleton, your sounds
+assets/               the animated skeleton, the plate armour, your sounds
 ```
 </details>
 

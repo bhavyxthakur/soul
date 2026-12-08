@@ -110,6 +110,12 @@ export class FighterView {
     this.leftArm = { upper: bone('upperarm.l'), lower: bone('lowerarm.l'), wrist: bone('wrist.l'), slot: bone('handslot.l') };
     this.rightArm = { upper: bone('upperarm.r'), lower: bone('lowerarm.r'), wrist: bone('wrist.r') };
     this.offhandWeight = 0;
+    // Duellist's stance (one-handed weapons that ask for it): the left hand rests on the small of
+    // the back, elbow out. Wrist target and elbow pole ride the hips (authored in the rest pose).
+    const hips = bone('hips');
+    const toHips = new THREE.Matrix4().copy(this.rest.get('hips').matrix).invert();
+    const atRest = (x, y, z) => new THREE.Vector3(x, y, z).multiplyScalar(this.U).applyMatrix4(toHips);
+    this.behindBack = { bone: hips, wrist: atRest(0.11, 1.1, -0.19), pole: atRest(0.5, 1.25, -0.12) };
     this.trail = new WeaponTrail(scene);
     this.weaponId = null;
 
@@ -167,7 +173,7 @@ export class FighterView {
     this.hand.add(this.weapon);
     // Each blade has its own knight.
     this.armour?.dispose();
-    this.armour = buildKnight(this.rest, this.U, KNIGHT_STYLES[weaponId] ?? KNIGHT_STYLES.greatsword, this.cloth, this.plateTint);
+    this.armour = buildKnight(this.rest, this.U, KNIGHT_STYLES[weaponId] ?? KNIGHT_STYLES.greatsword, this.cloth, this.plateTint, this.gltf.userData.suit);
     this.materials = this.armour.materials;
     this.trail.setColor(WEAPONS[weaponId].trailColor);
 
@@ -472,7 +478,16 @@ export class FighterView {
    * two-handed attacks (the source clips hold a long shaft, so the left hand is reached to the grip).
    */
   offhandTarget(sim) {
-    if (!this.weapon.userData.offhand) return 0;
+    const ud = this.weapon.userData;
+    if (ud.offhandPose === 'behind') {
+      // Fencer: hand behind the back while standing, stepping, guarding and attacking; free for
+      // running, rolls, jumps, hits and falls.
+      if (this.oneShot) return sim.state === 'attack' || sim.state === 'finisher' || sim.state === 'guard' ? 1 : 0;
+      if (sim.sprinting) return 0;
+      const w = this.locoWeights;
+      return Math.min(1, w.idle + w.walk + w.back + w.strafeLeft + w.strafeRight + this.guardWeight);
+    }
+    if (!ud.offhand) return 0;
     if (this.oneShot) return /^2H_/.test(this.oneShot.key) && sim.state !== 'dead' ? 1 : 0;
     // Two-handed stance (idle and guard) only for weapons whose stance is two-handed.
     if (!/^2H_/.test(WEAPONS[this.weaponId].idleClip)) return 0;
@@ -485,7 +500,13 @@ export class FighterView {
     this.body.position.y = FLIP_PIVOT;
     this.root.updateMatrixWorld(true);
     const off = this.weapon.userData.offhand;
-    if (off && this.offhandWeight > 0.001) {
+    if (this.weapon.userData.offhandPose === 'behind' && this.offhandWeight > 0.001) {
+      const A = this.leftArm;
+      const H = this.behindBack;
+      H.bone.localToWorld(_tgt.copy(H.wrist));
+      H.bone.localToWorld(_pole.copy(H.pole));
+      solveTwoBone(A.upper, A.lower, A.wrist, _tgt, this.offhandWeight, _pole);
+    } else if (off && this.offhandWeight > 0.001) {
       const A = this.leftArm;
       const B = this.rightArm;
       // Wrist target that puts the left hand's grip point on the weapon's off-hand point.
@@ -534,7 +555,10 @@ export class FighterView {
     undoSkeleton(this.proportions);
     this.mixer.update(0);
     applySkeleton(this.proportions);
-    const grip = /^2H_/.test(clipName) && this.weapon.userData.offhand ? 1 : 0;
+    const ud = this.weapon.userData;
+    const grip = ud.offhandPose === 'behind'
+      ? (/Melee|Idle|Walking|Strafe|Block/.test(clipName) ? 1 : 0)
+      : (/^2H_/.test(clipName) && ud.offhand ? 1 : 0);
     this.offhandWeight = grip;
     for (let i = 0; i < 40; i++) this.finishPose(1 / 60, grip); // let the cloth settle
   }
@@ -647,6 +671,7 @@ const _qc = new THREE.Quaternion();
 const _axis = new THREE.Vector3();
 const _qd = new THREE.Quaternion();
 const _rt = new THREE.Vector3();
+const _pole = new THREE.Vector3();
 
 /** Rotate a bone by world-space rotation r about its own origin. */
 function rotateBoneWorld(bone, r) {
@@ -661,7 +686,7 @@ function rotateBoneWorld(bone, r) {
  * Analytic two-bone IK (shoulder → elbow → wrist): bend the elbow to the right angle, then
  * swing the upper arm so the wrist lands on `target`; blended with the animated pose by `weight`.
  */
-function solveTwoBone(upper, lower, wrist, target, weight) {
+function solveTwoBone(upper, lower, wrist, target, weight, pole = null) {
   const u0 = upper.quaternion.clone();
   const l0 = lower.quaternion.clone();
   upper.getWorldPosition(_s);
@@ -684,6 +709,21 @@ function solveTwoBone(upper, lower, wrist, target, weight) {
   const from = _w.sub(_s).normalize();
   const to = target.clone().sub(_s).normalize();
   rotateBoneWorld(upper, _qc.setFromUnitVectors(from, to));
+  if (pole) {
+    // 3) Swing the elbow round the shoulder→wrist line toward the pole (the wrist stays put).
+    upper.getWorldPosition(_s);
+    lower.getWorldPosition(_e);
+    wrist.getWorldPosition(_w);
+    const axis = _w.sub(_s).normalize();
+    const e = _e.sub(_s);
+    e.addScaledVector(axis, -e.dot(axis));
+    const pl = _rt.copy(pole).sub(_s);
+    pl.addScaledVector(axis, -pl.dot(axis));
+    if (e.lengthSq() > 1e-12 && pl.lengthSq() > 1e-12) {
+      const ang = e.angleTo(pl) * Math.sign(axis.dot(_axis.crossVectors(e, pl)) || 1);
+      rotateBoneWorld(upper, _qc.setFromAxisAngle(axis, ang));
+    }
+  }
   if (weight < 1) {
     const u1 = upper.quaternion.clone();
     const l1 = lower.quaternion.clone();

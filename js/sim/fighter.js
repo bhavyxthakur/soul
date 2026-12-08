@@ -106,7 +106,9 @@ export class FighterSim {
 
     this.guardPoise = CONFIG.guard.poiseMax;
     this.guardRegenDelay = 0;
-    this.guardCooldown = 0; // > 0: the guard was raised recently (mashing → short deflect window)
+    this.guardCooldown = 0;
+    this.stance = 0;          // poise damage taken (unblocked hits); at CONFIG.stance.max the stance breaks
+    this.stanceRegenDelay = 0; // > 0: the guard was raised recently (mashing → short deflect window)
 
     this.walking = false;
     this.sprinting = false;
@@ -202,6 +204,7 @@ export class FighterSim {
     world.collision.resolve(this, CONFIG.player.radius);
     this.tickStamina(dt);
     this.tickGuardPoise(dt);
+    this.tickStance(dt);
   }
 
   // ── Input → buffered actions ──────────────────────────────────────────────
@@ -470,6 +473,7 @@ export class FighterSim {
     this.vx = this.vz = 0;
     this.queue = [];
     this.guardPoise = CONFIG.guard.poiseMax;
+    this.stance = 0;
     this.setState('finished', {
       attackerId: attacker.id,
       weapon: attacker.weapon.id,
@@ -570,21 +574,36 @@ export class FighterSim {
   /**
    * Apply a hit from `attacker`. Called by the world after all fighters ticked,
    * so simultaneous hits trade.
-   * @returns 'hit' | 'block' | 'deflect' | 'guardBreak' | 'death'
+   * @returns 'hit' | 'block' | 'deflect' | 'guardBreak' | 'poiseBreak' | 'death'
    */
   receiveHit(attacker, hit, world) {
     if (this.state === 'guard' && this.guardCovers(attacker)) return this.receiveGuarded(attacker, hit, world);
 
     this.health = Math.max(0, this.health - hit.damage);
+    if (this.health <= 0) return this.die(attacker, world);
+
+    // Every unblocked hit wears the stance down (even through hyper armor); when it breaks, the
+    // victim reels for a long time and is open to a finisher, like a broken guard.
+    const S = CONFIG.stance;
+    this.stance += hit.stanceDamage;
+    this.stanceRegenDelay = S.regenDelayTicks;
+    const [kbX, kbZ] = this.awayFrom(attacker);
+    if (this.stance >= S.max) {
+      this.stance = 0;
+      this.poise = 0;
+      this.sprinting = false;
+      this.vx = this.vz = 0;
+      this.setState('stagger', { ticks: S.breakTicks, heavy: true, guardBreak: true, kbX, kbZ, knockback: hit.knockback });
+      return 'poiseBreak';
+    }
 
     // Hyper armor absorbs the stagger if it has enough poise left.
     const armored = this.hyperArmorActive && hit.poiseDamage < this.poise;
-    if (armored) this.poise -= hit.poiseDamage;
+    if (armored) {
+      this.poise -= hit.poiseDamage;
+      return 'hit';
+    }
 
-    if (this.health <= 0) return this.die(attacker, world);
-    if (armored) return 'hit';
-
-    const [kbX, kbZ] = this.awayFrom(attacker);
     this.sprinting = false;
     this.vx = this.vz = 0;
     this.setState('stagger', {
@@ -613,7 +632,7 @@ export class FighterSim {
     // Blocked: chip damage, guard poise damage, pushed back.
     this.health = Math.max(0, this.health - Math.round(hit.damage * G.chipDamageMul));
     if (this.health <= 0) return this.die(attacker, world);
-    this.guardPoise -= hit.poiseDamage;
+    this.guardPoise -= hit.guardDamage;
     this.guardRegenDelay = G.poiseRegenDelayTicks;
     if (this.guardPoise <= 0) {
       // Guard break: long stun, guard poise refills for the next exchange.
@@ -750,6 +769,15 @@ export class FighterSim {
       return;
     }
     this.stamina = Math.min(S.max, this.stamina + S.regenPerSec * dt * (guarding ? CONFIG.guard.staminaRegenMul : 1));
+  }
+
+  tickStance(dt) {
+    if (this.stance <= 0) return;
+    if (this.stanceRegenDelay > 0) {
+      this.stanceRegenDelay--;
+      return;
+    }
+    this.stance = Math.max(0, this.stance - CONFIG.stance.regenPerSec * dt);
   }
 
   tickGuardPoise(dt) {

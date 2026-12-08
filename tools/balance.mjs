@@ -114,3 +114,18 @@ for (const id of ids) {
   console.log(`${id.padEnd(11)} full-stamina light string: ${hits} hits, ${dmg} dmg in ${sec(ticks)} (${Math.round((dmg / ticks) * 60)} dps). light1 hits to kill: ${lightsToKill}. heavy: ${A.heavy.damage}–${Math.round(A.heavy.damage * (A.heavy.charge?.damageMul ?? 1))}`);
 }
 console.log('');
+
+console.log('\n== STANCE BREAK ==  (unblocked hits to break a fresh stance; stance damage = poise × stanceMul)');
+for (const id of ids) {
+  const W = WEAPONS[id];
+  const A = W.attacks;
+  const st = (a) => a.poiseDamage * (W.stanceMul ?? 1);
+  // Light string, then the combo ender, repeating.
+  const seq = [];
+  let k = 'light1';
+  for (let i = 0; i < 12; i++) { seq.push(k); k = A[k].next === 'light1' && seq.length > 1 ? 'comboHeavy' : A[k].next; if (k === 'comboHeavy') { seq.push(k); k = 'light1'; } }
+  let sum = 0, n = 0, t = 0;
+  for (const name of seq) { sum += st(A[name]); n++; t += A[name].comboFrom; if (sum >= CONFIG.stance.max) break; }
+  const perSec = (st(A.light1) * 60) / A.light1.comboFrom;
+  console.log(`${id.padEnd(11)} stance/light ${pad(st(A.light1).toFixed(0), 4)}  per second (lights) ${pad(perSec.toFixed(0), 4)}  string to break: ${n} hits (${seq.slice(0, n).join(' → ')}) ≈ ${sec(t)}  guard dmg/light ${pad((A.light1.poiseDamage * (W.guardPoiseMul ?? 1)).toFixed(0), 4)}`);
+}

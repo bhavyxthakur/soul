@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // One loading manager for every asset so the loading screen knows when we're done.
-// (The arena and the knights' armour are built from code — only the animated skeleton is downloaded.)
+// (The arena is built from code — only the animated skeleton and the knights' suit of plate are downloaded.)
 export const manager = new THREE.LoadingManager();
 export const gltfLoader = new GLTFLoader(manager);
 
