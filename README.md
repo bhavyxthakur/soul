@@ -5,7 +5,7 @@
 ### *Two blades enter. One walks away.*
 
 A 3D third-person **1v1 soulslike duel** that runs in your browser.
-Pick a blade, send your friend a link, and fight in a moonlit, low-poly castle ruin.
+Pick a blade, send your friend a link, and fight to the death in a moonlit gothic ruin.
 
 **No download · No account · Free**
 
@@ -32,7 +32,7 @@ your opponent rather than mashing buttons.
 - 🛡️ **Guard & deflect:** tap guard right before a hit to **deflect** it and leave the attacker open. Guard too late and you only **block**: you take some damage, and your guard can break.
 - 🌐 **Online with a friend:** host a room, share a link, play. The connection runs directly between your two browsers.
 - ⚡ **Rollback netcode:** the same technique fighting games use, so the game stays responsive even with some lag.
-- 🎨 **One consistent art style:** chunky, low-poly and hand-built, from the knights to the castle walls, braziers, banners and the twilight sky.
+- 🩸 **Dark gothic look:** armoured knights in a blood-stained cathedral ruin under a cold moon, with dead trees, fog, firelit braziers, filmic colour grading and blood that pools where it falls.
 - 🏆 **Ranked-style matches:** single round, best of 3 or best of 5, with a round timer, announcer calls and instant rematches.
 - 🎯 **Training ground:** practise against a dummy that can idle, strafe, roll, attack, mash full combos, guard or deflect.
 - ⌨️ **Fully rebindable controls.**
@@ -79,7 +79,7 @@ and change any of them. Each action has two slots, and every key and mouse butto
 
 - **Win a round** by knocking out your opponent. If the **2-minute** timer runs out, the fighter with more health wins.
 - **Win the match** by taking the most rounds (for example, 2 out of 3).
-- **Stamina** is everything. Attacking, rolling, jumping and sprinting all drain it, and even running costs a little: walk or stand still to catch your breath. Run out and you're open.
+- **Stamina** is everything. Attacking, rolling, jumping and sprinting drain it; walking and running refill it. Run out and you're open.
 - **Rolls** make you invincible for most of the roll. Time them right and you go straight through an attack.
 - **Deflect:** tap guard just before a blow lands. You take no damage and the attacker staggers back, wide open for a punish. Mashing the button shrinks the timing window.
 - **Block:** a guard raised too early only blocks. You take 30% damage and your **guard poise** (the gold bar) drains. When it runs out, your guard breaks and you're stunned.
@@ -109,7 +109,7 @@ See [LICENSE](LICENSE). Third-party assets and libraries keep their own licenses
 - **Deterministic 60 Hz simulation** with GGPO-style rollback netcode
 - Plain JavaScript, HTML and CSS, with no framework and no build step
 
-The knight and its animations come from the free CC0 **KayKit** Adventurers pack. The arena, sky and all three weapons are built in code to match its style. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
+The knight and its animations come from the free CC0 **KayKit** Adventurers pack. The arena, sky, textures and all three weapons are built in code. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
 
 <details>
 <summary><b>Project structure</b></summary>

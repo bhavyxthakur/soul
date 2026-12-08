@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Small geometry / texture helpers shared by the arena and effects.
 
 /**
- * Chunky flagstone: an annular sector (r0…r1, angles a0…a1 around +Y) extruded `height`
+ * Flagstone: an annular sector (r0…r1, angles a0…a1 around +Y) extruded `height`
  * with a one-step bevel, top face at y = 0. Flat-shaded materials give it the faceted look.
  */
 export function sectorGeometry(r0, r1, a0, a1, height, bevel = 0.03) {

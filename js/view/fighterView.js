@@ -79,14 +79,20 @@ export class FighterView {
       o.castShadow = true;
       o.receiveShadow = true;
       o.material = o.material.clone();
-      o.material.color.setHex(/Cape/i.test(o.name) ? tint.cape : tint.body);
-      o.material.metalness = C.metalness;
-      o.material.roughness = C.roughness;
+      const cape = /Cape/i.test(o.name);
+      const face = /Knight_Head/i.test(o.name); // the face under the visor: a shadowed void
+      o.material.color.setHex(cape ? tint.cape : face ? C.faceColor : tint.body);
+      o.material.metalness = cape || face ? 0 : C.metalness;
+      o.material.roughness = cape ? 0.85 : face ? 1 : C.roughness;
       this.materials.push(o.material);
     });
 
+    // Adult proportions: the source model is a chibi (huge head, short limbs). Bone lengths and
+    // the head scale are re-applied after every animation update (see applyProportions).
+    this.proportions = setupProportions(model, C.proportions);
+
     // Normalise height so gameplay distances (reach, radius) are in real metres.
-    const box = new THREE.Box3().setFromObject(model);
+    const box = visibleBounds(model);
     const scale = CONFIG.player.height / (box.max.y - box.min.y);
     model.scale.setScalar(scale);
     // body: pivot at hip height so a flip turns the knight around its middle.
@@ -216,7 +222,11 @@ export class FighterView {
     this.updateOneShot(sim, sim.hitstop > 0 || charging ? 0 : alpha);
     this.updateLocomotion(dt, sim);
     this.updateGuardLayer(dt, sim);
+    // Undo last frame's proportions first: bones the clips don't animate keep their values,
+    // so re-applying on top of them would compound every frame.
+    undoProportions(this.proportions);
     this.mixer.update(dt);
+    applyProportions(this.proportions);
 
     this.root.updateMatrixWorld(true);
     this.weapon.userData.base.getWorldPosition(_base);
@@ -467,6 +477,62 @@ export class FighterView {
     disposeObject(this.trail.mesh);
     disposeObject(this.debugArc);
   }
+}
+
+/**
+ * Find the bones to reshape and measure, in the bind pose, how far the longer legs push the
+ * feet below the ground (the hips are lifted by that much every frame).
+ */
+function setupProportions(model, P) {
+  const bone = (n) => model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n));
+  const lengthen = [];
+  for (const side of ['l', 'r']) {
+    lengthen.push([bone(`lowerleg.${side}`), P.legs], [bone(`foot.${side}`), P.legs]);
+    lengthen.push([bone(`lowerarm.${side}`), P.arms], [bone(`wrist.${side}`), P.arms]);
+  }
+  lengthen.push([bone('chest'), P.torso], [bone('head'), P.neck]);
+  const rest = lengthen.filter(([b]) => b).map(([b, k]) => ({ bone: b, k }));
+  const hips = bone('hips');
+  const head = bone('head');
+  const foot = bone('foot.l');
+  model.updateMatrixWorld(true);
+  const before = foot.getWorldPosition(new THREE.Vector3()).y;
+  const out = { rest, head, headScale: P.head, hips, lift: 0 };
+  applyProportions(out);
+  model.updateMatrixWorld(true);
+  const after = foot.getWorldPosition(new THREE.Vector3()).y;
+  const parentScale = hips.parent.getWorldScale(new THREE.Vector3()).y;
+  out.lift = (before - after) / parentScale;
+  hips.position.y += out.lift;
+  model.updateMatrixWorld(true);
+  return out;
+}
+
+/** Exact inverse of applyProportions (run before the mixer writes the next pose). */
+function undoProportions(p) {
+  for (const r of p.rest) r.bone.position.divideScalar(r.k);
+  p.head?.scale.divideScalar(p.headScale);
+  if (p.hips) p.hips.position.y -= p.lift;
+}
+
+/** Re-apply the adult proportions on top of whatever pose the mixer just wrote. */
+function applyProportions(p) {
+  for (const r of p.rest) r.bone.position.multiplyScalar(r.k);
+  p.head?.scale.multiplyScalar(p.headScale);
+  if (p.hips) p.hips.position.y += p.lift;
+}
+
+/** Bounds of the visible, skinned meshes in their current pose (hidden props excluded). */
+function visibleBounds(model) {
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  model.traverse((o) => {
+    if (!o.isSkinnedMesh || !o.visible) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 3) box.expandByPoint(o.localToWorld(o.getVertexPosition(i, v)));
+  });
+  return box;
 }
 
 /** Front-flip rotation (radians) during a finisher that has one. */

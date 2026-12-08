@@ -741,20 +741,10 @@ export class FighterSim {
     this.regenDelay = CONFIG.stamina.regenDelayTicks;
   }
 
-  /** Running (not walking, not sprinting) on foot: costs a little stamina instead of refilling it. */
-  get running() {
-    return this.state === 'locomotion' && !this.sprinting && !this.walking && this.speed > CONFIG.player.walkSpeed + 0.3;
-  }
-
   tickStamina(dt) {
     const S = CONFIG.stamina;
     const guarding = this.state === 'guard';
-    if (this.sprinting || (this.state !== 'locomotion' && !guarding)) return; // no regen while acting
-    if (this.running) {
-      // No regen delay: stop (or walk) and it refills straight away.
-      this.stamina = Math.max(0, this.stamina - S.runDrainPerSec * dt);
-      return;
-    }
+    if (this.sprinting || (this.state !== 'locomotion' && !guarding)) return; // no regen while acting (walking/running regen)
     if (this.regenDelay > 0) {
       this.regenDelay--;
       return;

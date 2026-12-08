@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { radialTexture } from '../world/geometry.js';
+import { bloodTexture } from '../world/textures.js';
 
-// Impact effects driven by simulation events: sparks, blood spray, a brief
-// flash of light. Purely visual — never touches gameplay state.
+// Impact effects driven by simulation events: sparks, blood spray and mist, blood pooling
+// on the flagstones, a brief flash of light. Purely visual — never touches gameplay state.
 
 class ParticlePool {
-  constructor(scene, count, { color, size, blending, gravity, drag }) {
+  constructor(scene, count, { color, size, blending, gravity, drag, opacity = 1 }) {
     this.count = count;
     this.gravity = gravity;
     this.drag = drag;
@@ -23,6 +24,7 @@ class ParticlePool {
         size,
         map: radialTexture([[0, 'rgba(255,255,255,1)'], [0.4, 'rgba(255,255,255,0.8)'], [1, 'rgba(255,255,255,0)']]),
         transparent: true,
+        opacity,
         depthWrite: false,
         blending,
       }),
@@ -67,6 +69,66 @@ class ParticlePool {
   }
 }
 
+/** Blood pooling on the floor: a ring of reusable decals that spread in, then slowly fade. */
+class BloodDecals {
+  constructor(scene, max = 48) {
+    const textures = [bloodTexture(3), bloodTexture(8), bloodTexture(21), bloodTexture(34)];
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.rotateX(-Math.PI / 2);
+    this.items = [];
+    this.pending = [];
+    this.next = 0;
+    for (let i = 0; i < max; i++) {
+      const mesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshStandardMaterial({
+          map: textures[i % textures.length], color: 0xd08080, transparent: true, opacity: 0, depthWrite: false,
+          roughness: 0.18, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+        }),
+      );
+      mesh.visible = false;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = 1;
+      scene.add(mesh);
+      this.items.push({ mesh, age: 0, size: 1 });
+    }
+  }
+
+  /** Queue a stain to appear after `delay` s (when the spray lands). */
+  spawn(x, z, size, delay) {
+    this.pending.push({ x, z, size, delay });
+  }
+
+  update(dt) {
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      const p = this.pending[i];
+      p.delay -= dt;
+      if (p.delay > 0) continue;
+      this.pending.splice(i, 1);
+      const it = this.items[this.next];
+      this.next = (this.next + 1) % this.items.length;
+      it.age = 0;
+      it.size = p.size;
+      it.mesh.position.set(p.x, 0.004 + this.next * 0.0002, p.z);
+      it.mesh.rotation.y = Math.random() * Math.PI * 2;
+      it.mesh.visible = true;
+    }
+    for (const it of this.items) {
+      if (!it.mesh.visible) continue;
+      it.age += dt;
+      const spread = Math.min(1, it.age / 0.35);
+      it.mesh.scale.setScalar(it.size * (0.55 + 0.45 * Math.sqrt(spread)));
+      const fade = it.age < 40 ? 1 : Math.max(0, 1 - (it.age - 40) / 15);
+      it.mesh.material.opacity = 0.9 * Math.min(1, it.age / 0.15) * fade;
+      if (fade <= 0) it.mesh.visible = false;
+    }
+  }
+
+  dispose() {
+    for (const it of this.items) it.mesh.removeFromParent();
+  }
+}
+
 const _origin = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 
@@ -75,9 +137,13 @@ export class Vfx {
     this.sparks = new ParticlePool(scene, 500, {
       color: 0xffb060, size: 0.06, blending: THREE.AdditiveBlending, gravity: 9, drag: 2.5,
     });
-    this.blood = new ParticlePool(scene, 500, {
-      color: 0x5a0606, size: 0.09, blending: THREE.NormalBlending, gravity: 11, drag: 1.5,
+    this.blood = new ParticlePool(scene, 700, {
+      color: 0x5e0507, size: 0.1, blending: THREE.NormalBlending, gravity: 11, drag: 1.5,
     });
+    this.mist = new ParticlePool(scene, 200, {
+      color: 0x420306, size: 0.45, blending: THREE.NormalBlending, gravity: 0.6, drag: 5, opacity: 0.45,
+    });
+    this.decals = new BloodDecals(scene);
     this.flash = new THREE.PointLight(0xffc890, 0, 6, 2);
     scene.add(this.flash);
     this.flashTime = 0;
@@ -90,7 +156,20 @@ export class Vfx {
     _origin.addScaledVector(_dir, -0.25); // on the attacker-facing side of the body
     const scale = event.heavy ? 1.6 : 1;
     this.sparks.burst(_origin, _dir, Math.round(22 * scale), 5 * scale, 1.6, 0.35);
-    this.blood.burst(_origin, _dir, Math.round(30 * scale), 3.2 * scale, 1.2, 0.8);
+    this.blood.burst(_origin, _dir, Math.round(42 * scale), 3.4 * scale, 1.2, 0.9);
+    this.mist.burst(_origin, _dir, Math.round(10 * scale), 1.6 * scale, 1.4, 0.4);
+    // Where the spray lands.
+    const n = event.heavy ? 3 : 2;
+    for (let k = 0; k < n; k++) {
+      const d = 0.35 + Math.random() * (event.heavy ? 1.6 : 1.1);
+      const side = (Math.random() - 0.5) * 0.9;
+      this.decals.spawn(
+        event.defX + _dir.x * d - _dir.z * side,
+        event.defZ + _dir.z * d + _dir.x * side,
+        (event.heavy ? 0.7 : 0.45) + Math.random() * 0.4,
+        0.25 + d * 0.15,
+      );
+    }
     this.flash.position.copy(_origin);
     this.flashTime = 0.1;
     this.flashPeak = event.heavy ? 40 : 22;
@@ -124,12 +203,15 @@ export class Vfx {
   }
 
   dispose() {
-    for (const o of [this.sparks.points, this.blood.points, this.flash]) o.removeFromParent();
+    for (const o of [this.sparks.points, this.blood.points, this.mist.points, this.flash]) o.removeFromParent();
+    this.decals.dispose();
   }
 
   update(dt) {
     this.sparks.update(dt);
     this.blood.update(dt);
+    this.mist.update(dt);
+    this.decals.update(dt);
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.flash.intensity = (this.flashTime / 0.1) * (this.flashPeak ?? 0);
   }

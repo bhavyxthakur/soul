@@ -7,6 +7,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GradingShader } from './view/grading.js';
 
 import { CONFIG } from './config.js';
 import { Input } from './core/input.js';
@@ -36,7 +38,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, G.maxPixelRatio));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = G.shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = G.exposure;
 
 const scene = new THREE.Scene();
@@ -52,6 +54,12 @@ if (G.bloom) {
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), G.bloomStrength, G.bloomRadius, G.bloomThreshold));
 }
 composer.addPass(new OutputPass());
+let grading = null;
+if (G.grading) {
+  grading = new ShaderPass(GradingShader);
+  for (const [k, v] of Object.entries(G.grading)) if (grading.uniforms[k]) grading.uniforms[k].value = v;
+  composer.addPass(grading);
+}
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -321,6 +329,7 @@ function frame(now) {
   }
   arena.update(dt);
   vfx.update(dt);
+  if (grading) grading.uniforms.time.value = now / 1000;
   composer.render();
 
   fpsFrames++;
