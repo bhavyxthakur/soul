@@ -83,8 +83,14 @@ export class Session {
     const alpha = Math.min(this.accumulator / SIM_DT, 1);
 
     // Gameplay events → effects, camera shake, sound hooks.
+    const buzz = this.ctx.input.touch && navigator.vibrate ? [] : null; // phones: feel your own hits
     for (const e of events) {
       audio.onEvent(e, this.local.id);
+      if (buzz && (e.attacker === this.local.id || e.defender === this.local.id)) {
+        const hurt = e.defender === this.local.id;
+        if (e.type === 'hit' || e.type === 'finisher' || e.type === 'poiseBreak') buzz.push(hurt ? (e.heavy || e.type !== 'hit' ? 70 : 40) : 18);
+        else if (e.type === 'block' || e.type === 'deflect' || e.type === 'guardBreak') buzz.push(e.type === 'guardBreak' && hurt ? 60 : 12);
+      }
       if (e.type === 'poiseBreak') {
         // Stance broken: a hit plus a big burst; the victim reels, open to a finisher.
         const atk = this.views.get(e.attacker).position;
@@ -122,16 +128,17 @@ export class Session {
       }
     }
 
+    if (buzz?.length) navigator.vibrate(Math.max(...buzz));
     for (const f of this.fighters) this.views.get(f.id).update(dt, f, alpha, this.fighters.find((o) => o !== f));
     const lockView = this.local.lockTargetId !== null ? this.views.get(this.local.lockTargetId) : null;
     this.tpCamera.lockTarget = lockView ? lockView.position : null;
     this.tpCamera.update(dt, this.views.get(this.local.id).position, arena.cameraBlockers);
 
-    const opponentName = this.mode === 'training' ? `Training Dummy — ${this.remote.weapon.name} · ${this.dummyBrain.mode} (N)` : this.players[this.remoteIndex].name;
+    const opponentName = this.mode === 'training' ? `Training Dummy — ${this.remote.weapon.name} · ${this.dummyBrain.mode}${this.ctx.input.touch ? '' : ' (N)'}` : this.players[this.remoteIndex].name;
     this.hud.update(dt, this.local, { name: opponentName, sim: this.remote }, this.ctx.camera, this.tpCamera.lockTarget);
     // Finisher prompt: the opponent's guard is broken and they are within reach.
     const canFinish = this.local.finisherTarget(this.world) && this.local.canAct('light');
-    this.hud.setPrompt(canFinish ? `${this.ctx.bindings.label('light')} — Finisher` : null);
+    this.hud.setPrompt(canFinish ? `${this.ctx.input.touch ? 'Light' : this.ctx.bindings.label('light')} — Finisher` : null);
     this.hud.updateMatch(this.resultsShown ? null : this.world.match, this.localIndex, this.players.map((p) => p.name), this.lobby?.rtt);
 
     this.handleDevKeys();
@@ -142,7 +149,7 @@ export class Session {
     while (this.accumulator >= SIM_DT) {
       this.world.tick(
         {
-          [this.local.id]: input.sampleFrame(this.tpCamera.yaw),
+          [this.local.id]: input.sampleFrame(this.tpCamera.yaw, this.local.walking),
           [this.remote.id]: this.dummyBrain.sample(this.world),
         },
         SIM_DT,
@@ -177,7 +184,7 @@ export class Session {
         this.accumulator = Math.min(this.accumulator, SIM_DT); // don't bank time while waiting
         break;
       }
-      rb.advance(encodeInput(input.sampleFrame(this.tpCamera.yaw)));
+      rb.advance(encodeInput(input.sampleFrame(this.tpCamera.yaw, this.local.walking)));
       this.accumulator -= SIM_DT;
     }
     rb.flush();

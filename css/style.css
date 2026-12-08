@@ -421,3 +421,161 @@ button.small { font-size: 12px; padding: 4px 12px; }
   70% { opacity: 1; transform: translate(-50%, -60%); }
   100% { opacity: 0; transform: translate(-50%, -80%); }
 }
+
+/* ── Phones and tablets ─────────────────────────────────────────────── */
+body.touch { -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body.touch #game { touch-action: none; }
+body.touch #controls,
+body.touch [data-nav="controls"],
+body.touch #pause-controls { display: none; }
+body.touch #bars { top: calc(14px + env(safe-area-inset-top)); left: calc(18px + env(safe-area-inset-left)); }
+body.touch .stat-bar.hp { width: min(300px, 34vw); }
+body.touch .stat-bar.st { width: min(220px, 26vw); }
+body.touch #enemy { bottom: calc(12px + env(safe-area-inset-bottom)); width: min(360px, 34vw); }
+body.touch #enemy-name { font-size: 11px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.touch #match-hud { top: calc(10px + env(safe-area-inset-top)); width: min(420px, 44vw); }
+body.touch #banner { top: 70px; }
+body.touch #prompt { bottom: 30%; }
+body.touch #menu { touch-action: pan-y; }
+
+#touch {
+  position: fixed;
+  inset: 0;
+  z-index: 4; /* over the HUD, under the menus */
+  pointer-events: none;
+  touch-action: none;
+  font-family: 'Cinzel', Georgia, serif;
+}
+#touch .t-zone { position: absolute; top: 0; bottom: 0; pointer-events: auto; }
+#touch .t-move { left: 0; width: 45%; }
+#touch .t-look { left: 45%; right: 0; }
+
+/* Floating stick: rests faintly bottom-left, jumps under the thumb when touched. */
+#touch .t-base {
+  position: fixed;
+  left: calc(16% + env(safe-area-inset-left));
+  top: 70%;
+  width: 124px;
+  height: 124px;
+  margin: -62px 0 0 -62px;
+  border-radius: 50%;
+  border: 1px solid rgba(217, 200, 150, 0.22);
+  background: radial-gradient(circle, rgba(10, 10, 12, 0.05) 40%, rgba(10, 10, 12, 0.35) 100%);
+  opacity: 0.45;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+#touch .t-base.on { opacity: 1; transition: none; }
+#touch .t-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(240, 226, 184, 0.55), rgba(140, 120, 80, 0.35));
+  border: 1px solid rgba(240, 226, 184, 0.5);
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.6);
+}
+
+/* Action buttons: a thumb arc around the big Light attack, bottom-right. */
+#touch .t-buttons {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  width: 270px;
+  height: 260px;
+  pointer-events: none;
+}
+#touch .t-btn {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  pointer-events: auto;
+  color: rgba(240, 226, 184, 0.85);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px #000;
+  background: radial-gradient(circle at 50% 40%, rgba(30, 28, 26, 0.55), rgba(8, 8, 10, 0.6));
+  border: 1px solid rgba(217, 200, 150, 0.4);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+#touch .t-btn.down {
+  background: radial-gradient(circle at 50% 40%, rgba(217, 200, 150, 0.45), rgba(120, 100, 60, 0.4));
+  border-color: rgba(255, 240, 200, 0.9);
+  transform: scale(0.94);
+}
+/* Positions: right/bottom of each button inside the cluster (centre minus half the size). */
+#touch .tb-light { width: 92px; height: 92px; right: 14px; bottom: 26px; font-size: 13px; border-width: 2px; }
+#touch .tb-heavy { width: 64px; height: 64px; right: 28px; bottom: 136px; }
+#touch .tb-dodge { width: 68px; height: 68px; right: 122px; bottom: 6px; }
+#touch .tb-guard { width: 62px; height: 62px; right: 120px; bottom: 96px; }
+#touch .tb-jump { width: 54px; height: 54px; right: 206px; bottom: 34px; }
+#touch .tb-lock { width: 50px; height: 50px; right: 112px; bottom: 182px; font-size: 10px; }
+
+#touch .t-top {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
+  display: flex;
+  gap: 10px;
+}
+#touch .t-top .t-btn { position: relative; }
+#touch .t-small { width: 42px; height: 42px; border-radius: 8px; font-size: 14px; letter-spacing: 0; }
+#touch .t-train { display: none; width: auto; min-width: 42px; padding: 0 10px; font-size: 11px; letter-spacing: 0.1em; }
+#touch.training .t-train { display: flex; }
+
+/* Bigger screens (tablets): roomier buttons. */
+@media (min-width: 1000px) and (min-height: 650px) {
+  #touch .t-buttons { transform: scale(1.18); transform-origin: right bottom; }
+}
+
+/* Short landscape phone screens: tighter menus that fit without much scrolling. */
+@media (max-height: 520px) {
+  #menu { padding: 10px 0; }
+  .screen { gap: 9px; }
+  .game-title { font-size: clamp(26px, 5vw, 40px); }
+  .subtitle { margin-bottom: 4px; font-size: 12px; }
+  .screen h2 { font-size: 20px; }
+  .weapon-card { width: 200px; padding: 10px 12px 8px; }
+  .weapon-card .wdesc { display: none; }
+  .weapon-card .stat { margin: 2px 0; }
+  .copyright { margin-top: 6px; }
+  .lobby-players { margin: 0; }
+  .player-slot { min-height: 70px; }
+  button { padding: 8px 20px; }
+  .menu-list { gap: 0; }
+}
+
+/* Portrait on a phone: ask for landscape. */
+#rotate-hint { display: none; }
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 900px) {
+  #rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    padding: 30px;
+    text-align: center;
+    font-size: 15px;
+    letter-spacing: 0.2em;
+    color: #d9c896;
+    background: #07080b;
+  }
+  .rotate-icon {
+    width: 46px;
+    height: 76px;
+    border: 2px solid #d9c896;
+    border-radius: 8px;
+    animation: rotate-phone 2s ease-in-out infinite;
+  }
+}
+@keyframes rotate-phone { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }

@@ -12,6 +12,7 @@ import { GradingShader } from './view/grading.js';
 
 import { CONFIG } from './config.js';
 import { Input } from './core/input.js';
+import { TouchControls, isTouchDevice } from './core/touch.js';
 import { Bindings } from './core/bindings.js';
 import { gltfLoader, whenAllLoaded } from './core/assets.js';
 import { createArenaLayout } from './sim/arenaLayout.js';
@@ -22,7 +23,12 @@ import { Menu } from './ui/menu.js';
 import { Lobby } from './net/lobby.js';
 import { describeError } from './net/peerLink.js';
 
+const TOUCH = isTouchDevice(); // phone or tablet: on-screen controls, lighter graphics
 const G = CONFIG.graphics;
+if (TOUCH) {
+  Object.assign(G, CONFIG.graphicsTouch);
+  document.body.classList.add('touch');
+}
 const $ = (id) => document.getElementById(id);
 
 // ── Renderer ──────────────────────────────────────────────────────────────
@@ -34,7 +40,10 @@ try {
   $('loading-text').textContent = 'WebGL is not available. Enable hardware acceleration in your browser settings, or try Chrome / Edge / Firefox.';
   throw err;
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, G.maxPixelRatio));
+// Rendering resolution: the device's, capped. On touch devices the cap also follows the frame rate.
+let ratioCap = G.maxPixelRatio;
+const pixelRatio = () => Math.min(devicePixelRatio, ratioCap);
+renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = G.shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -46,7 +55,7 @@ const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, innerWidth / inner
 
 const composer = new EffectComposer(
   renderer,
-  new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }),
+  new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: G.msaa }),
 );
 composer.setPixelRatio(renderer.getPixelRatio());
 composer.addPass(new RenderPass(scene, camera));
@@ -61,16 +70,17 @@ if (G.grading) {
   composer.addPass(grading);
 }
 
-addEventListener('resize', () => {
+function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   // Browser zoom / moving to another monitor changes devicePixelRatio.
-  const ratio = Math.min(devicePixelRatio, G.maxPixelRatio);
+  const ratio = pixelRatio();
   renderer.setPixelRatio(ratio);
   composer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
-});
+}
+addEventListener('resize', resize);
 
 // ── Loading ───────────────────────────────────────────────────────────────
 const loaded = whenAllLoaded((done, total) => {
@@ -95,6 +105,11 @@ gltf.userData.suit = suit; // the knights' plate armour rides with the skeleton'
 // ── Persistent context ────────────────────────────────────────────────────
 const bindings = new Bindings();
 const input = new Input(canvas, bindings);
+if (TOUCH) {
+  input.useTouch(new TouchControls(() => input.release()));
+  // Leaving the app (home button, call, lock screen) pauses like Esc does.
+  document.addEventListener('visibilitychange', () => document.hidden && input.release());
+}
 const vfx = new Vfx(scene);
 const ctx = { scene, camera, gltf, layout, arena, input, vfx, bindings };
 const hudEl = $('hud');
@@ -125,6 +140,7 @@ let busyCancel = null; // aborts a pending host/join attempt
 function startSession(options, { play = false } = {}) {
   endSession();
   session = new Session(ctx, options);
+  input.touch?.setTraining(session.mode === 'training');
   input.enabled = true;
   hudEl.hidden = false;
   debugEl.hidden = true;
@@ -166,14 +182,16 @@ function showPauseScreen(starting = false) {
   if (session.mode === 'training') {
     menu.showPause({
       title: starting ? 'Training' : 'Paused',
-      hint: 'N dummy behaviour · 1/2/3 your weapon · M dummy weapon · F3 debug',
+      hint: TOUCH
+        ? 'Push the stick part-way to walk · hold Roll to sprint · hold Heavy to charge · tap Guard to deflect · AI / Arms change the dummy'
+        : 'N dummy behaviour · 1/2/3 your weapon · M dummy weapon · F3 debug',
       resumeText: starting ? 'Begin' : 'Resume',
       leaveText: 'Return to Title',
     });
   } else {
     menu.showPause({
       title: starting ? 'The Duel Begins' : 'Duel in Progress',
-      hint: 'The duel does not pause. Click to take control.',
+      hint: TOUCH ? 'The duel does not pause. Tap Fight to take control.' : 'The duel does not pause. Click to take control.',
       resumeText: 'Fight',
       leaveText: 'Leave Duel',
     });
@@ -305,7 +323,8 @@ function updateMenuCamera(dt) {
 
 $('loading').classList.add('done');
 menu.show('title');
-$('device-hint').hidden = matchMedia('(pointer: fine)').matches;
+$('device-hint').hidden = TOUCH || matchMedia('(pointer: fine)').matches;
+if (TOUCH) $('training-hint').textContent = 'Practise against a dummy. In the fight, AI changes its behaviour and Arms swaps its weapon.';
 const invite = new URLSearchParams(location.search).get('room');
 if (invite) menu.openJoin(invite);
 
@@ -341,9 +360,26 @@ function frame(now) {
   if (fpsTime >= 0.5) {
     fps = Math.round(fpsFrames / fpsTime);
     fpsFrames = fpsTime = 0;
+    if (TOUCH) adaptResolution();
   }
 }
 requestAnimationFrame(frame);
+
+/** Touch devices: trade resolution for frame rate (checked twice a second). */
+let slowChecks = 0;
+function adaptResolution() {
+  if (document.hidden) return;
+  const old = ratioCap;
+  if (fps < 45) slowChecks++;
+  else slowChecks = 0;
+  if (slowChecks >= 2 && ratioCap > G.minPixelRatio) {
+    ratioCap = Math.max(G.minPixelRatio, Math.min(ratioCap, devicePixelRatio) - 0.1);
+    slowChecks = 0;
+  } else if (fps >= 58 && ratioCap < G.maxPixelRatio && ratioCap < devicePixelRatio) {
+    ratioCap = Math.min(G.maxPixelRatio, ratioCap + 0.05);
+  }
+  if (ratioCap !== old) resize();
+}
 
 // Exposed for console debugging / automated tests.
 window.__game = {

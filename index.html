@@ -3,7 +3,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#07080b">
   <meta name="author" content="bhavyxthakur">
   <meta name="copyright" content="© 2026 bhavyxthakur. All rights reserved.">
   <title>Soulslike Arena</title>
@@ -148,7 +152,7 @@
 
     <section class="screen" data-screen="training">
       <h2>Training</h2>
-      <div class="hint">Practise against a dummy. N changes its behaviour, 1/2/3 swap your weapon, M swaps its weapon.</div>
+      <div class="hint" id="training-hint">Practise against a dummy. N changes its behaviour, 1/2/3 swap your weapon, M swaps its weapon.</div>
       <div class="field"><span>Weapon</span></div>
       <div class="weapon-picker" data-picker="training"></div>
       <nav class="menu-row">
@@ -219,6 +223,8 @@
       <nav class="menu-row"><button id="busy-cancel" class="secondary">Cancel</button></nav>
     </section>
   </div>
+
+  <div id="rotate-hint"><div class="rotate-icon"></div>Turn your device sideways to play</div>
 
   <script type="module" src="js/main.js"></script>
 </body>

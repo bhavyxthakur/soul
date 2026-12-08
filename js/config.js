@@ -229,6 +229,7 @@ export const CONFIG = {
     bloomStrength: 0.55,
     bloomRadius: 0.5,
     bloomThreshold: 0.82,
+    msaa: 4,                // multisample anti-aliasing of the scene render
     exposure: 1.45,         // ACES filmic tone mapping
     fogColor: 0x1b1f2b,     // matches the sky's horizon
     fogNear: 30,
@@ -236,6 +237,15 @@ export const CONFIG = {
     environmentIntensity: 1.0,
     // Final colour grade (js/view/grading.js); set to null to turn it off.
     grading: { saturation: 0.86, redKeep: 0.75, contrast: 0.1, vignette: 0.28, grain: 0.035 },
+  },
+  // Phones and tablets: overrides for the graphics above. The resolution also drops on its own
+  // (down to minPixelRatio) when the frame rate can't keep up.
+  graphicsTouch: {
+    maxPixelRatio: 1.25,
+    minPixelRatio: 0.7,
+    shadowMapSize: 1024,
+    bloom: false,
+    msaa: 2,
   },
 };
 
