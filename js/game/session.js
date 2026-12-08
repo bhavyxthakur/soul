@@ -122,7 +122,7 @@ export class Session {
       }
     }
 
-    for (const f of this.fighters) this.views.get(f.id).update(dt, f, alpha);
+    for (const f of this.fighters) this.views.get(f.id).update(dt, f, alpha, this.fighters.find((o) => o !== f));
     const lockView = this.local.lockTargetId !== null ? this.views.get(this.local.lockTargetId) : null;
     this.tpCamera.lockTarget = lockView ? lockView.position : null;
     this.tpCamera.update(dt, this.views.get(this.local.id).position, arena.cameraBlockers);

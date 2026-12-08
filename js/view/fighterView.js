@@ -10,6 +10,7 @@ import { WEAPONS } from '../sim/weapons.js';
 import { WeaponTrail } from './weaponTrail.js';
 import { StanceLayer } from './stances.js';
 import { legsFor } from './swings.js';
+import { ReactionLayer } from './reactions.js';
 
 // Visual representation of a FighterSim. Reads sim state, never writes it.
 // One-shot animations (dodges, attacks, hit reactions, death) are driven by the
@@ -120,6 +121,7 @@ export class FighterView {
     this.behindBack = { bone: hips, wrist: atRest(0.11, 1.1, -0.19), pole: atRest(0.5, 1.25, -0.12) };
     // How each blade is carried while walking, running, guarding and jumping (see stances.js).
     this.stance = new StanceLayer(this, bone, solveTwoBone);
+    this.reaction = new ReactionLayer(this, bone, solveTwoBone); // per-weapon hit reactions
     // Bones posed after the mixer (IK, stances, swings). The mixer only writes a bone when its
     // animated value changes, so each frame starts from the mixer's own last pose of these —
     // otherwise last frame's adjustments would stay in and build on themselves.
@@ -222,8 +224,11 @@ export class FighterView {
     return a;
   }
 
-  /** @param alpha interpolation factor between the sim's previous and current tick */
-  update(dt, sim, alpha) {
+  /**
+   * @param alpha interpolation factor between the sim's previous and current tick
+   * @param other the opponent (shapes the hit reactions), if any
+   */
+  update(dt, sim, alpha, other = null) {
     this.setWeapon(sim.weapon.id);
     // Frozen during hitstop: no interpolation drift.
     const a = sim.hitstop > 0 ? 1 : alpha;
@@ -247,6 +252,7 @@ export class FighterView {
     this.updateLocomotion(dt, sim);
     this.updateGuardLayer(dt, sim);
     this.stance.update(dt, sim, this.weaponId, sim.stateTick + shown);
+    this.reaction.update(dt, sim, other);
     this.runMixer(dt);
     this.finishPose(dt, this.offhandTarget(sim));
     this.weapon.userData.base.getWorldPosition(_base);
@@ -553,6 +559,7 @@ export class FighterView {
       for (let i = 0; i < 3; i++) solveTwoBone(A.upper, A.lower, A.wrist, leftTarget(), this.offhandWeight);
     }
     this.stance.finish();
+    this.reaction.apply();
     // Rolls, falls and lying down can push armour into the ground: lift the body just enough.
     const low = this.armour.lowest();
     if (low < 0) {
