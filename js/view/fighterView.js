@@ -209,6 +209,7 @@ export class FighterView {
     this.root.position.set(lerp(sim.prevX, sim.x, a) + c.x, this.height, lerp(sim.prevZ, sim.z, a) + c.z);
     this.root.rotation.y = lerpAngle(sim.prevYaw, sim.yaw, a) + c.yaw;
     this.body.rotation.x = flipAngle(sim, sim.stateTick + a);
+    this.body.rotation.y = spinAngle(sim, sim.stateTick + a);
 
     // Frozen pose during hitstop and while a heavy is held at its charge pose (stateTick is pinned).
     const charging = sim.state === 'attack' && sim.action.charge > 0 && !sim.action.chargeDone;
@@ -472,6 +473,13 @@ export class FighterView {
 function flipAngle(sim, t) {
   if (sim.state !== 'finisher' || !sim.weapon.finisher.flip) return 0;
   const { from, to } = sim.weapon.finisher.flip;
+  return smoothstep(Math.min(1, Math.max(0, (t - from) / (to - from)))) * Math.PI * 2;
+}
+
+/** Pirouette rotation (radians, around the vertical axis) during a finisher that has one. */
+function spinAngle(sim, t) {
+  if (sim.state !== 'finisher' || !sim.weapon.finisher.spin) return 0;
+  const { from, to } = sim.weapon.finisher.spin;
   return smoothstep(Math.min(1, Math.max(0, (t - from) / (to - from)))) * Math.PI * 2;
 }
 

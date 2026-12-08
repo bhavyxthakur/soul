@@ -1,12 +1,20 @@
 import * as THREE from 'three';
 
-// Procedural weapon meshes (original designs, built in metres).
+// Procedural weapon meshes (original designs, built in metres), in the same chunky,
+// faceted low-poly style as the KayKit knight and the arena.
 // Convention: grip at the origin, blade along +Y, blade flat in the XY plane.
 // Each model exposes `base` and `tip` markers used for the swing trail.
 
-const iron = () => new THREE.MeshStandardMaterial({ color: 0x8a857c, metalness: 0.9, roughness: 0.38 });
-const darkIron = () => new THREE.MeshStandardMaterial({ color: 0x2e2b28, metalness: 0.85, roughness: 0.55 });
-const leather = () => new THREE.MeshStandardMaterial({ color: 0x2a1c14, metalness: 0, roughness: 0.9 });
+const mat = (color, metalness, roughness) => new THREE.MeshStandardMaterial({ color, metalness, roughness, flatShading: true });
+const PAL = {
+  iron: () => mat(0x8f8b9c, 0.75, 0.42),
+  darkIron: () => mat(0x37333f, 0.7, 0.55),
+  steel: () => mat(0xd2d6e2, 0.85, 0.25),
+  leather: () => mat(0x3a2620, 0, 0.9),
+  wrap: () => mat(0x17131a, 0, 0.85),
+  crimson: () => mat(0x8a1f2c, 0.1, 0.6),
+  gold: () => mat(0xc9a253, 0.8, 0.35),
+};
 
 function extrudedBlade(points, thickness, bevel) {
   const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -20,6 +28,14 @@ function extrudedBlade(points, thickness, bevel) {
   g.translate(0, 0, -thickness / 2);
   g.computeVertexNormals();
   return g;
+}
+
+function part(group, geo, material, y = 0, setup) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.y = y;
+  setup?.(m);
+  group.add(m);
+  return m;
 }
 
 function finish(group, baseY, tipY) {
@@ -39,40 +55,35 @@ function finish(group, baseY, tipY) {
 /** Ashen Greatsword: a crude, oversized slab of iron. ~2.4 m overall. */
 export function createGreatsword() {
   const g = new THREE.Group();
+  const dark = PAL.darkIron();
 
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.5, 10), leather());
-  grip.position.y = -0.18;
-  g.add(grip);
-
-  const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), darkIron());
-  pommel.position.y = -0.46;
-  g.add(pommel);
-
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.075, 0.09), darkIron());
-  guard.position.y = 0.1;
-  g.add(guard);
+  part(g, new THREE.CylinderGeometry(0.028, 0.03, 0.5, 6), PAL.leather(), -0.18);
+  for (let i = 0; i < 3; i++) part(g, new THREE.CylinderGeometry(0.034, 0.034, 0.03, 6), dark, -0.36 + i * 0.16);
+  part(g, new THREE.OctahedronGeometry(0.065, 0), dark, -0.47);
+  // Heavy crossguard with blocky ends.
+  part(g, new THREE.BoxGeometry(0.42, 0.08, 0.1), dark, 0.1);
+  for (const x of [-0.23, 0.23]) part(g, new THREE.BoxGeometry(0.08, 0.13, 0.12), dark, 0.1, (m) => (m.position.x = x));
 
   // Broad, thick blade with a chipped, angled tip.
-  const blade = new THREE.Mesh(
+  part(
+    g,
     extrudedBlade(
       [
         [-0.15, 0.14], [0.15, 0.14], [0.142, 1.7], [0.11, 1.78],
         [0.04, 1.98], [-0.142, 1.86], [-0.15, 1.2],
       ],
-      0.045,
-      0.012,
+      0.05,
+      0.016,
     ),
-    iron(),
+    PAL.iron(),
   );
-  g.add(blade);
-
-  // Dark fuller groove and a reinforcing ricasso plate.
-  const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.25, 0.072), darkIron());
-  fuller.position.y = 0.88;
-  g.add(fuller);
-  const ricasso = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.16, 0.075), darkIron());
-  ricasso.position.y = 0.24;
-  g.add(ricasso);
+  // Dark fuller, ricasso plate and a couple of rivets.
+  part(g, new THREE.BoxGeometry(0.055, 1.25, 0.078), dark, 0.88);
+  part(g, new THREE.BoxGeometry(0.31, 0.17, 0.08), dark, 0.24);
+  for (const x of [-0.09, 0.09]) part(g, new THREE.CylinderGeometry(0.02, 0.02, 0.1, 6), PAL.gold(), 0.24, (m) => {
+    m.position.x = x;
+    m.rotation.x = Math.PI / 2;
+  });
 
   return finish(g, 0.3, 1.92);
 }
@@ -80,53 +91,75 @@ export function createGreatsword() {
 /** Moonless Katana: slender curved blade, black wrapped grip, dark iron guard. ~1.25 m overall. */
 export function createKatana() {
   const g = new THREE.Group();
-  const steel = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, metalness: 1, roughness: 0.18 });
-  const wrap = new THREE.MeshStandardMaterial({ color: 0x14100f, metalness: 0, roughness: 0.85 });
-  const accent = new THREE.MeshStandardMaterial({ color: 0x4a0d10, metalness: 0.2, roughness: 0.6 });
+  const accent = PAL.crimson();
 
-  const tsuka = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.019, 0.27, 8), wrap);
-  tsuka.scale.z = 0.8; // oval grip
-  tsuka.position.y = -0.03;
-  g.add(tsuka);
+  part(g, new THREE.CylinderGeometry(0.019, 0.021, 0.27, 6), PAL.wrap(), -0.03, (m) => (m.scale.z = 0.8));
   for (let i = 0; i < 5; i++) {
     // Diamond wrap bands.
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.0035, 4, 10), accent);
-    band.rotation.x = Math.PI / 2;
-    band.position.y = -0.14 + i * 0.055;
-    g.add(band);
+    part(g, new THREE.TorusGeometry(0.021, 0.0045, 3, 6), accent, -0.14 + i * 0.055, (m) => (m.rotation.x = Math.PI / 2));
   }
-  const kashira = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.018, 0.02, 8), darkIron());
-  kashira.position.y = -0.175;
-  g.add(kashira);
-  const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.008, 16), darkIron());
-  tsuba.position.y = 0.11;
-  g.add(tsuba);
-  const habaki = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.03, 0.014), accent);
-  habaki.position.y = 0.13;
-  g.add(habaki);
+  part(g, new THREE.CylinderGeometry(0.023, 0.02, 0.024, 6), PAL.darkIron(), -0.175);
+  part(g, new THREE.CylinderGeometry(0.052, 0.052, 0.012, 8), PAL.gold(), 0.11);
+  part(g, new THREE.BoxGeometry(0.036, 0.032, 0.016), accent, 0.13);
 
   // Curved blade: spine offset grows quadratically toward the tip (sori).
   const L0 = 0.12;
   const L1 = 1.06;
   const curve = (y) => -0.055 * ((y - L0) / (L1 - L0)) ** 2;
   const pts = [];
-  const N = 12;
+  const N = 8;
   for (let i = 0; i <= N; i++) {
     const y = L0 + ((L1 - 0.06 - L0) * i) / N;
-    pts.push([curve(y) + 0.015, y]); // cutting edge
+    pts.push([curve(y) + 0.017, y]); // cutting edge
   }
-  pts.push([curve(L1) + 0.0, L1]); // kissaki
+  pts.push([curve(L1), L1]); // kissaki
   for (let i = N; i >= 0; i--) {
     const y = L0 + ((L1 - 0.03 - L0) * i) / N;
-    pts.push([curve(y) - 0.016, y]); // spine
+    pts.push([curve(y) - 0.018, y]); // spine
   }
-  const blade = new THREE.Mesh(extrudedBlade(pts, 0.005, 0.002), steel);
-  g.add(blade);
+  part(g, extrudedBlade(pts, 0.006, 0.003), PAL.steel());
 
   return finish(g, 0.2, 1.04);
+}
+
+/** Thornveil Rapier: a long needle of pale steel behind a gilded swept hilt. ~1.3 m overall. */
+export function createRapier() {
+  const g = new THREE.Group();
+  const gold = PAL.gold();
+
+  // Grip: crimson wrap between gold ferrules, round pommel.
+  part(g, new THREE.CylinderGeometry(0.018, 0.021, 0.2, 6), PAL.crimson(), -0.02);
+  for (const y of [-0.12, 0.08]) part(g, new THREE.CylinderGeometry(0.024, 0.024, 0.022, 6), gold, y);
+  part(g, new THREE.IcosahedronGeometry(0.04, 0), gold, -0.16);
+
+  // Swept hilt: shallow cup, straight quillons with ball ends, knuckle bow down to the pommel.
+  part(g, new THREE.SphereGeometry(0.075, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2.4), gold, 0.1, (m) => (m.rotation.x = Math.PI));
+  part(g, new THREE.CylinderGeometry(0.009, 0.009, 0.3, 5), gold, 0.12, (m) => (m.rotation.z = Math.PI / 2));
+  for (const x of [-0.155, 0.155]) part(g, new THREE.IcosahedronGeometry(0.018, 0), gold, 0.12, (m) => (m.position.x = x));
+  part(g, new THREE.TorusGeometry(0.135, 0.008, 3, 10, Math.PI), gold, -0.02, (m) => {
+    m.rotation.z = -Math.PI / 2; // half-ring from the guard (top) round to the pommel (bottom)
+    m.position.x = 0.0;
+    m.scale.set(0.55, 1, 1);
+  });
+  part(g, new THREE.TorusGeometry(0.06, 0.007, 3, 8), gold, 0.15, (m) => (m.rotation.y = Math.PI / 2));
+
+  // Needle blade: narrow taper to a sharp point, with a slim ricasso.
+  part(g, new THREE.BoxGeometry(0.03, 0.08, 0.012), PAL.darkIron(), 0.19);
+  part(
+    g,
+    extrudedBlade(
+      [[-0.014, 0.22], [0.014, 0.22], [0.011, 0.9], [0.004, 1.15], [0, 1.18], [-0.004, 1.15], [-0.011, 0.9]],
+      0.006,
+      0.003,
+    ),
+    PAL.steel(),
+  );
+
+  return finish(g, 0.25, 1.16);
 }
 
 export const WEAPON_MODELS = {
   greatsword: createGreatsword,
   katana: createKatana,
+  rapier: createRapier,
 };

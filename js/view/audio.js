@@ -5,11 +5,12 @@
 // Sound names (file name without extension):
 //   swing_<weapon> / heavy_swing_<weapon>   blade starts its active frames
 //   hit_<weapon>   / heavy_hit_<weapon>     blade connects
+//   counter                                 extra sting on a counter hit (layered over the hit)
 //   roll                                    dodge / backstep starts
 //   death                                   a fighter dies
 //   round_start / final_round / fight       round intro calls
 //   round_won / round_lost / victory / defeat / draw   round and match results
-// <weapon> is greatsword or katana.
+// <weapon> is greatsword, katana or rapier.
 
 const BASE = 'assets/audio/';
 const buffers = new Map(); // name → AudioBuffer
@@ -71,7 +72,10 @@ export const audio = {
   onEvent(e, me = 0) {
     switch (e.type) {
       case 'swing': this.play(`${e.heavy ? 'heavy_' : ''}swing_${e.weapon}`); break;
-      case 'hit': this.play(`${e.heavy ? 'heavy_' : ''}hit_${e.weapon}`); break;
+      case 'hit':
+        this.play(`${e.heavy ? 'heavy_' : ''}hit_${e.weapon}`);
+        if (e.counter) this.play('counter', 0.8);
+        break;
       case 'dodge': this.play('roll', 0.6); break;
       case 'jump': this.play('jump', 0.6); break;
       case 'land': this.play('land', 0.6); break;

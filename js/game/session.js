@@ -87,10 +87,16 @@ export class Session {
       audio.onEvent(e, this.local.id);
       if (e.type === 'hit') {
         vfx.hit(e, this.views.get(e.attacker).position);
-        this.views.get(e.defender).onHit();
-        if (e.attacker === this.local.id || e.defender === this.local.id) this.tpCamera.shake(e.heavy ? 0.09 : 0.05);
+        this.views.get(e.defender).onHit(e.counter ? 0xffb020 : undefined);
+        if (e.counter) {
+          vfx.guard(e, this.views.get(e.attacker).position, 'block'); // extra spark burst
+          if (e.attacker === this.local.id) this.hud.popup('Counter', 'counter');
+        }
+        if (e.attacker === this.local.id || e.defender === this.local.id) this.tpCamera.shake(e.heavy || e.counter ? 0.09 : 0.05);
       } else if (e.type === 'block' || e.type === 'deflect' || e.type === 'guardBreak') {
         vfx.guard(e, this.views.get(e.attacker).position, e.type);
+        if (e.type === 'deflect' && e.defender === this.local.id) this.hud.popup('Deflect', 'deflect');
+        if (e.type === 'guardBreak' && e.attacker === this.local.id) this.hud.popup('Guard Break', 'break');
         if (e.type === 'deflect') this.views.get(e.attacker).onHit(0xfff2c0); // the deflected attacker flashes
         if (e.type === 'guardBreak') this.views.get(e.defender).onHit(0xffc040);
         const mine = e.attacker === this.local.id || e.defender === this.local.id;
@@ -196,12 +202,13 @@ export class Session {
       for (const v of this.views.values()) v.debugHighlight = this.debug;
     }
     if (this.mode !== 'training') {
-      for (const a of ['dummyMode', 'weapon1', 'weapon2', 'dummyWeapon']) input.consumePressed(a);
+      for (const a of ['dummyMode', 'weapon1', 'weapon2', 'weapon3', 'dummyWeapon']) input.consumePressed(a);
       return;
     }
     if (input.consumePressed('dummyMode')) this.dummyBrain.cycle();
     if (input.consumePressed('weapon1')) this.local.setWeapon('greatsword');
     if (input.consumePressed('weapon2')) this.local.setWeapon('katana');
+    if (input.consumePressed('weapon3')) this.local.setWeapon('rapier');
     if (input.consumePressed('dummyWeapon')) {
       this.remote.setWeapon(WEAPON_IDS[(WEAPON_IDS.indexOf(this.remote.weapon.id) + 1) % WEAPON_IDS.length]);
     }
@@ -227,7 +234,7 @@ export class Session {
       `mode     ${p.sprinting ? 'sprint' : p.walking ? 'walk' : 'run'}\n` +
       `state    ${p.state} (tick ${p.stateTick})${p.invulnerable ? '  I-FRAMES' : ''}${p.hyperArmorActive ? '  HYPER ARMOR' : ''}\n` +
       `attack   ${p.state === 'attack' ? `${p.action.name} ${p.attackPhase}${p.action.charge ? ` charge ${p.action.charge}` : ''}` : '-'}\n` +
-      `weapon   ${p.weapon.name}${this.mode === 'training' ? '  (1/2 swap, M dummy weapon)' : ''}\n` +
+      `weapon   ${p.weapon.name}${this.mode === 'training' ? '  (1/2/3 swap, M dummy weapon)' : ''}\n` +
       `health   ${p.health}  opponent ${o.health} (${o.state})\n` +
       `stamina  ${p.stamina.toFixed(1)}\n` +
       `lock     ${p.lockTargetId ?? '-'}\n` +

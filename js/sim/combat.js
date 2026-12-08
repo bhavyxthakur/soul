@@ -56,15 +56,17 @@ export function resolveHits(world) {
       if (def.invulnerable) continue; // rolled through — may still be hit on a later active tick
       // (a jump does NOT dodge: airborne fighters are hittable)
       // Snapshot the attack now: applying an earlier hit may stagger this attacker (trade).
-      if (testHit(atk, def)) hits.push({ atk, def, action: atk.action, charge: atk.chargeRatio() });
+      // Counter hit: the defender was caught mid-attack (decided before any hit this tick lands).
+      if (testHit(atk, def)) hits.push({ atk, def, action: atk.action, charge: atk.chargeRatio(), counter: def.state === 'attack', aid: atk.actionId });
     }
   }
 
-  for (const { atk, def, action, charge } of hits) {
+  for (const { atk, def, action, charge, counter, aid } of hits) {
     const a = action.def;
     const c = a.charge;
+    const counterMul = counter ? atk.weapon.counterMul ?? CONFIG.combat.counterDamageMul : 1;
     const hit = {
-      damage: Math.round(a.damage * (c ? 1 + (c.damageMul - 1) * charge : 1)),
+      damage: Math.round(a.damage * (c ? 1 + (c.damageMul - 1) * charge : 1) * counterMul),
       poiseDamage: a.poiseDamage * (c ? 1 + (c.poiseMul - 1) * charge : 1),
       staggerTicks: a.staggerTicks,
       knockback: a.knockback,
@@ -80,11 +82,13 @@ export function resolveHits(world) {
     world.emit({
       type: guarded ? outcome : 'hit',
       attacker: atk.id,
+      aid, // the attack's action id (stable across rollback re-simulation)
       defender: def.id,
       damage: hpBefore - def.health,
       weapon: atk.weapon.id,
       attack: action.name,
       heavy: hit.poiseDamage >= CONFIG.fighter.heavyStaggerPoise,
+      counter, // (a guarding defender is never mid-attack, so guarded hits are never counters)
       x: (atk.x + def.x) / 2,
       z: (atk.z + def.z) / 2,
       defX: def.x,

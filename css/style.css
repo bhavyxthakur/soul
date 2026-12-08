@@ -56,24 +56,29 @@ html, body {
 
 /* ── Souls-style bars ───────────────────────────────────────────── */
 #bars { position: absolute; top: 28px; left: 32px; display: flex; flex-direction: column; gap: 5px; }
+/* Chunky rounded bars with a dark outline and gold rim, in the same toy-like style as the knight. */
 .stat-bar {
-  height: 9px;
-  background: rgba(10, 10, 12, 0.7);
-  border: 1px solid rgba(180, 165, 125, 0.45);
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
+  position: relative;
+  height: 12px;
+  overflow: hidden;
+  background: rgba(16, 13, 28, 0.82);
+  border: 2px solid #120f1c;
+  border-radius: 7px;
+  outline: 1px solid rgba(217, 200, 150, 0.5);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
 }
 .stat-bar.hp { width: min(340px, 42vw); }
-.stat-bar.st { width: min(260px, 32vw); }
-.stat-bar { position: relative; }
+.stat-bar.st { width: min(260px, 32vw); height: 10px; }
 .stat-bar .fill, .stat-bar .chip { position: absolute; left: 0; top: 0; height: 100%; }
-.stat-bar .chip { background: #c9a43a; }
-.stat-bar.hp .fill { background: linear-gradient(#a3242a, #6b1116); }
-.stat-bar.st .fill { background: linear-gradient(#4f8a3c, #2b5520); }
-.stat-bar.st.empty { border-color: rgba(200, 60, 50, 0.8); }
+.stat-bar .fill { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), inset 0 -2px 0 rgba(0, 0, 0, 0.25); }
+.stat-bar .chip { background: #e8c25a; }
+.stat-bar.hp .fill { background: linear-gradient(#e2505a, #b02634 55%, #7e1522); }
+.stat-bar.st .fill { background: linear-gradient(#8fd66a, #4f9c3c 55%, #2f6a26); }
+.stat-bar.st.empty { outline-color: rgba(230, 80, 70, 0.9); }
 /* Guard poise: shows while guarding or recovering; runs out → guard break */
-.stat-bar.gp { width: min(200px, 26vw); height: 5px; margin-top: 4px; }
-.stat-bar.gp .fill { background: linear-gradient(#e0c070, #9a7a30); }
-.stat-bar.gp.low .fill { background: linear-gradient(#ff8a40, #b04010); }
+.stat-bar.gp { width: min(200px, 26vw); height: 7px; margin-top: 4px; border-width: 1px; border-radius: 4px; }
+.stat-bar.gp .fill { background: linear-gradient(#ffe08a, #c99a3a); }
+.stat-bar.gp.low .fill { background: linear-gradient(#ffa060, #c04a18); }
 .stat-bar.enemy-gp { width: 40%; margin: 4px auto 0; }
 
 #lock-dot {
@@ -96,8 +101,8 @@ html, body {
   width: min(640px, 88vw);
 }
 #enemy-name { font-size: 15px; letter-spacing: 0.12em; color: #e0d6bd; margin-bottom: 5px; text-shadow: 0 0 6px #000; }
-.stat-bar.enemy { width: 100%; height: 8px; }
-.stat-bar.enemy .fill { background: linear-gradient(#a3242a, #6b1116); }
+.stat-bar.enemy { width: 100%; height: 11px; }
+.stat-bar.enemy .fill { background: linear-gradient(#e2505a, #b02634 55%, #7e1522); }
 
 /* ── Banner (in-match messages) ─────────────────────────────────── */
 #banner {
@@ -213,9 +218,9 @@ button.small { font-size: 12px; padding: 4px 12px; }
 .status.error { color: #e07060; }
 
 /* Weapon cards */
-.weapon-picker { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+.weapon-picker { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
 .weapon-card {
-  width: 300px;
+  width: 236px;
   padding: 16px 18px 14px;
   text-align: left;
   letter-spacing: normal;
@@ -235,7 +240,7 @@ button.small { font-size: 12px; padding: 4px 12px; }
 .weapon-card .stat span { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: #8d8470; }
 .weapon-card .stat i { display: block; height: 4px; background: rgba(255, 255, 255, 0.08); position: relative; }
 .weapon-card .stat i b { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #8a7444, #d9c896); }
-.weapon-picker.compact .weapon-card { width: 220px; padding: 10px 14px; }
+.weapon-picker.compact .weapon-card { width: 200px; padding: 10px 14px; }
 .weapon-picker.compact .wdesc, .weapon-picker.compact .stat { display: none; }
 
 /* Lobby */
@@ -395,3 +400,20 @@ button.small { font-size: 12px; padding: 4px 12px; }
   animation: prompt-pulse 0.7s ease-in-out infinite alternate;
 }
 @keyframes prompt-pulse { from { box-shadow: 0 0 4px rgba(255, 170, 60, 0.3); } to { box-shadow: 0 0 18px rgba(255, 170, 60, 0.75); } }
+
+/* Combat call-outs: Counter / Deflect / Guard Break */
+#popup {
+  position: absolute; left: 50%; top: 36%;
+  font-size: 22px; letter-spacing: 0.32em; text-indent: 0.32em; text-transform: uppercase; white-space: nowrap;
+  text-shadow: 0 0 14px currentColor, 0 2px 3px #000; pointer-events: none;
+  animation: popup-in 0.9s ease-out forwards;
+}
+#popup.counter { color: #ffb84a; }
+#popup.deflect { color: #bfe6ff; }
+#popup.break { color: #ffd76a; }
+@keyframes popup-in {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(1.35); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  70% { opacity: 1; transform: translate(-50%, -60%); }
+  100% { opacity: 0; transform: translate(-50%, -80%); }
+}

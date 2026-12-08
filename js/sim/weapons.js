@@ -2,13 +2,16 @@
 // All timings are in simulation ticks (60/s). Run `node tools/balance.mjs` after
 // changing anything here to see frame advantage, punish windows and DPS.
 //
-// Attack names: light1… (light combo), heavy, sprintLight (light while sprinting),
+// Attack names: light1… (light combo), heavy, comboHeavy (heavy pressed during a light
+// combo: a faster, uncharged ender), sprintLight (light while sprinting),
 // rollLight (light out of a roll/backstep), jumpLight / jumpHeavy (in the air).
 //
 // Weapon fields
 //   mobility: { speedMul, rollDistanceMul }   movement / roll distance multipliers
 //   idleClip                                  stance animation while standing
 //   trailColor                                swing trail tint (presentation)
+//   counterMul                                damage × when hitting a fighter mid-attack
+//                                             (default CONFIG.combat.counterDamageMul)
 //
 // Attack fields
 //   startup / active / recovery   frame data (ticks)
@@ -36,6 +39,7 @@
 //   totalTicks, impactTick        attacker's length / damage tick
 //   moveFrom, moveTo, endOffset   travel: ends `endOffset` m past the victim (+) or short of it (−)
 //   jump: { from, to, height }    optional airborne arc;  flip: { from, to } optional front flip
+//   spin: { from, to }            optional pirouette (presentation only)
 //   victimExtraTicks              the victim gets up this long after the attacker recovers
 //   damage, hitstopTicks, knockback, anim  presentation only: clip + seconds where the blade
 //                                 is moving fastest (measured from the animation); the view
@@ -102,6 +106,19 @@ export const WEAPONS = {
         charge: { holdTick: 26, maxTicks: 40, damageMul: 1.45, poiseMul: 1.4 },
         anim: { clip: '2H_Melee_Attack_Chop', contact: [0.72, 0.87] },
       },
+      // Combo ender (heavy during a light string): a wide spinning cleave.
+      comboHeavy: {
+        startup: 34, active: 8, recovery: 42,
+        damage: 200, poiseDamage: 85, staminaCost: 30,
+        staggerTicks: 46, knockback: 0.9, hitstopTicks: 8,
+        reach: 2.85, innerRadius: 0.2, arc: [110, -110],
+        lunge: { distance: 0.8, from: 10, to: 36 },
+        trackingTicks: 20, trackingSpeed: 4,
+        hyperArmor: { from: 8, to: 42, poise: 60 },
+        comboFrom: 70, dodgeCancelFrom: 80,
+        next: 'light1',
+        anim: { clip: '2H_Melee_Attack_Spin', contact: [0.62, 0.95] },
+      },
       // Running attack: long lunging slash.
       sprintLight: {
         startup: 24, active: 6, recovery: 40,
@@ -149,7 +166,7 @@ export const WEAPONS = {
         reach: 2.8, innerRadius: 0, arc: [30, -30],
         trackingTicks: 16, trackingSpeed: 3.5,
         hyperArmor: { from: 0, to: 33, poise: 90 },
-        comboFrom: 70, dodgeCancelFrom: 82,
+        comboFrom: 70, dodgeCancelFrom: 81, // no dodge cancel: the slam is fully committed
         next: 'light1',
         anim: { clip: '2H_Melee_Attack_Chop', contact: [0.72, 0.87] },
       },
@@ -222,6 +239,18 @@ export const WEAPONS = {
         charge: { holdTick: 16, maxTicks: 30, damageMul: 1.35, poiseMul: 1.3 },
         anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
       },
+      // Combo ender: a rising double cut.
+      comboHeavy: {
+        startup: 18, active: 5, recovery: 30,
+        damage: 120, poiseDamage: 55, staminaCost: 20,
+        staggerTicks: 32, knockback: 0.6, hitstopTicks: 5,
+        reach: 2.3, innerRadius: 0.2, arc: [60, -60],
+        lunge: { distance: 0.9, from: 4, to: 20 },
+        trackingTicks: 12, trackingSpeed: 6,
+        comboFrom: 42, dodgeCancelFrom: 48,
+        next: 'light1',
+        anim: { clip: 'Dualwield_Melee_Attack_Slice', contact: [0.6, 0.8] },
+      },
       // Running attack: dashing thrust.
       sprintLight: {
         startup: 14, active: 5, recovery: 24,
@@ -267,6 +296,134 @@ export const WEAPONS = {
         comboFrom: 48, dodgeCancelFrom: 54,
         next: 'light1',
         anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
+      },
+    },
+  },
+
+  rapier: {
+    id: 'rapier',
+    name: 'Thornveil Rapier',
+    description: 'A needle of pale steel behind a swept hilt. Lightning thrusts that barely tire the arm and bite deep into an opening. Each wound is shallow, and a raised guard holds firm against it.',
+    // Fastest and cheapest weapon, longest light reach, but lowest damage and poise damage,
+    // narrow thrusts (sidestep / roll to the side), no hyper armor. Its strength is counter
+    // hits: catching an opponent mid-swing deals 40 % extra damage.
+    mobility: { speedMul: 1.1, rollDistanceMul: 1.06 },
+    idleClip: 'Idle',
+    trailColor: 0xffc8d8,
+    counterMul: 1.4,
+    // Pirouette into a piercing thrust: spins once, then runs the victim through.
+    finisher: {
+      name: 'Thorn Pirouette',
+      range: 2.6, arcDeg: 70,
+      totalTicks: 72, impactTick: 30,
+      moveFrom: 4, moveTo: 30, endOffset: -0.7,
+      spin: { from: 6, to: 24 },
+      victimExtraTicks: 16,
+      damage: 260, hitstopTicks: 11, knockback: 1.0,
+      anim: { clip: '2H_Melee_Attack_Stab', contact: [0.34, 0.44] },
+    },
+    attacks: {
+      light1: {
+        startup: 10, active: 4, recovery: 18,
+        damage: 56, poiseDamage: 20, staminaCost: 9,
+        staggerTicks: 20, knockback: 0.2, hitstopTicks: 2,
+        reach: 2.4, innerRadius: 0.2, arc: [7, -7],
+        lunge: { distance: 0.6, from: 2, to: 12 },
+        trackingTicks: 9, trackingSpeed: 8,
+        comboFrom: 22, dodgeCancelFrom: 22,
+        next: 'light2',
+        anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
+      },
+      light2: {
+        startup: 10, active: 4, recovery: 18,
+        damage: 58, poiseDamage: 20, staminaCost: 9,
+        staggerTicks: 20, knockback: 0.2, hitstopTicks: 2,
+        reach: 2.4, innerRadius: 0.2, arc: [-7, 7],
+        lunge: { distance: 0.6, from: 2, to: 12 },
+        trackingTicks: 9, trackingSpeed: 8,
+        comboFrom: 22, dodgeCancelFrom: 22,
+        next: 'light3',
+        anim: { clip: 'Dualwield_Melee_Attack_Stab', contact: [0.35, 0.44] },
+      },
+      light3: {
+        startup: 13, active: 5, recovery: 26,
+        damage: 70, poiseDamage: 30, staminaCost: 11,
+        staggerTicks: 24, knockback: 0.35, hitstopTicks: 3,
+        reach: 2.2, innerRadius: 0.2, arc: [45, -50],
+        lunge: { distance: 0.5, from: 3, to: 16 },
+        trackingTicks: 10, trackingSpeed: 7,
+        comboFrom: 36, dodgeCancelFrom: 40, // the wide finishing cut: punishable on whiff
+        next: 'light1',
+        anim: { clip: '1H_Melee_Attack_Slice_Diagonal', contact: [0.38, 0.45] },
+      },
+      heavy: {
+        startup: 22, active: 4, recovery: 34,
+        damage: 115, poiseDamage: 48, staminaCost: 20,
+        staggerTicks: 30, knockback: 0.6, hitstopTicks: 5,
+        reach: 2.95, innerRadius: 0.2, arc: [5, -5], // long lunging thrust
+        lunge: { distance: 1.8, from: 8, to: 26 },
+        trackingTicks: 16, trackingSpeed: 6,
+        comboFrom: 46, dodgeCancelFrom: 52,
+        next: 'light1',
+        charge: { holdTick: 14, maxTicks: 28, damageMul: 1.4, poiseMul: 1.3 },
+        anim: { clip: '2H_Melee_Attack_Stab', contact: [0.34, 0.44] },
+      },
+      // Combo ender: a quick flèche, a dash through the gap.
+      comboHeavy: {
+        startup: 16, active: 4, recovery: 30,
+        damage: 95, poiseDamage: 40, staminaCost: 16,
+        staggerTicks: 28, knockback: 0.5, hitstopTicks: 4,
+        reach: 2.8, innerRadius: 0.2, arc: [5, -5],
+        lunge: { distance: 2.2, from: 4, to: 20 },
+        trackingTicks: 12, trackingSpeed: 7,
+        comboFrom: 40, dodgeCancelFrom: 44,
+        next: 'light1',
+        anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
+      },
+      sprintLight: {
+        startup: 12, active: 4, recovery: 22,
+        damage: 72, poiseDamage: 26, staminaCost: 11,
+        staggerTicks: 24, knockback: 0.35, hitstopTicks: 3,
+        reach: 2.5, innerRadius: 0.2, arc: [6, -6],
+        lunge: { distance: 2.0, from: 0, to: 16 },
+        trackingTicks: 8, trackingSpeed: 7,
+        comboFrom: 30, dodgeCancelFrom: 32,
+        next: 'light2',
+        anim: { clip: '2H_Melee_Attack_Stab', contact: [0.34, 0.44] },
+      },
+      rollLight: {
+        startup: 9, active: 4, recovery: 18,
+        damage: 52, poiseDamage: 18, staminaCost: 8,
+        staggerTicks: 20, knockback: 0.2, hitstopTicks: 2,
+        reach: 2.35, innerRadius: 0.2, arc: [6, -6],
+        lunge: { distance: 0.8, from: 0, to: 12 },
+        trackingTicks: 9, trackingSpeed: 8,
+        comboFrom: 22, dodgeCancelFrom: 22,
+        next: 'light2',
+        anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
+      },
+      jumpLight: {
+        air: true,
+        startup: 13, active: 4, recovery: 24,
+        damage: 80, poiseDamage: 45, staminaCost: 13,
+        staggerTicks: 26, knockback: 0.35, hitstopTicks: 4,
+        reach: 2.2, innerRadius: 0, arc: [8, -8],
+        trackingTicks: 10, trackingSpeed: 7,
+        comboFrom: 32, dodgeCancelFrom: 34,
+        next: 'light1',
+        anim: { clip: '1H_Melee_Attack_Stab', contact: [0.33, 0.44] },
+      },
+      // Plunging double-handed thrust.
+      jumpHeavy: {
+        air: true,
+        startup: 18, active: 5, recovery: 32,
+        damage: 125, poiseDamage: 70, staminaCost: 20,
+        staggerTicks: 34, knockback: 0.6, hitstopTicks: 6,
+        reach: 2.4, innerRadius: 0, arc: [8, -8],
+        trackingTicks: 12, trackingSpeed: 6,
+        comboFrom: 46, dodgeCancelFrom: 50,
+        next: 'light1',
+        anim: { clip: '2H_Melee_Attack_Stab', contact: [0.34, 0.44] },
       },
     },
   },

@@ -36,7 +36,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, G.maxPixelRatio));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = G.shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = G.exposure;
 
 const scene = new THREE.Scene();
@@ -154,7 +154,7 @@ function showPauseScreen(starting = false) {
   if (session.mode === 'training') {
     menu.showPause({
       title: starting ? 'Training' : 'Paused',
-      hint: 'N dummy behaviour · 1/2 your weapon · M dummy weapon · F3 debug',
+      hint: 'N dummy behaviour · 1/2/3 your weapon · M dummy weapon · F3 debug',
       resumeText: starting ? 'Begin' : 'Resume',
       leaveText: 'Return to Title',
     });

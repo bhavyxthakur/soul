@@ -140,6 +140,19 @@ export class Hud {
     this.announceText.style.animation = '';
   }
 
+  /** Short call-out near the crosshair (Counter / Deflect / Guard Break) that fades on its own. */
+  popup(text, tone) {
+    const el = this.popupEl ?? (this.popupEl = document.getElementById('popup'));
+    el.textContent = text;
+    el.className = tone;
+    el.hidden = false;
+    el.style.animation = 'none';
+    void el.offsetWidth; // restart the animation
+    el.style.animation = '';
+    clearTimeout(this.popupTimer);
+    this.popupTimer = setTimeout(() => (el.hidden = true), 900);
+  }
+
   /** Centre-screen action prompt (e.g. the finisher), or null to hide. */
   setPrompt(text) {
     const el = this.prompt ?? (this.prompt = document.getElementById('prompt'));

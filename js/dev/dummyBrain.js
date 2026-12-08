@@ -5,13 +5,15 @@
 //   strafe  locks on and circles you
 //   roll    circles you and rolls every 1.5 s
 //   attack  walks up and swings (mostly lights, sometimes a heavy) — practise dodging / deflecting
+//   combo   walks up and mashes full strings (light, light, light / heavy ender) — practise
+//           rolling out between hits, or deflecting a whole string
 //   guard   holds its guard up — practise breaking it (jump attacks, heavies)
 //   deflect deflects your swings with perfect timing — feel the recoil, practise mixing it up
 
 import { neutralInput } from '../sim/inputFrame.js';
 import { mulberry32 } from '../core/math.js';
 
-export const DUMMY_MODES = ['idle', 'strafe', 'roll', 'attack', 'guard', 'deflect'];
+export const DUMMY_MODES = ['idle', 'strafe', 'roll', 'attack', 'combo', 'guard', 'deflect'];
 
 export class DummyBrain {
   constructor(dummy, targetId) {
@@ -21,6 +23,7 @@ export class DummyBrain {
     this.tick = 0;
     this.cooldown = 0;
     this.rand = mulberry32(7);
+    this.string = []; // combo mode: presses still to mash, one every few ticks
   }
 
   get mode() {
@@ -56,6 +59,22 @@ export class DummyBrain {
         input.heavyPressed = heavy;
         // Random pause between swings gives you punish windows.
         this.cooldown = 40 + Math.floor(this.rand() * 70);
+      }
+      return input;
+    }
+
+    if (this.mode === 'combo') {
+      const dist = Math.hypot(target.x - me.x, target.z - me.z);
+      if (this.cooldown > 0) this.cooldown--;
+      if (this.string.length) {
+        // Mash the string quickly: the fighter's input queue paces it.
+        if (this.tick % 6 === 0) input[this.string.shift() === 'heavy' ? 'heavyPressed' : 'lightPressed'] = true;
+      } else if (dist > me.weapon.attacks.light1.reach - 0.3) {
+        input.moveY = 1;
+      } else if (this.cooldown === 0 && me.state === 'locomotion') {
+        const n = 2 + Math.floor(this.rand() * 2);
+        this.string = [...Array(n).fill('light'), ...(this.rand() < 0.5 ? ['heavy'] : [])];
+        this.cooldown = 120 + Math.floor(this.rand() * 60);
       }
       return input;
     }

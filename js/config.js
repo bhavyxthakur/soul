@@ -54,14 +54,19 @@ export const CONFIG = {
   fighter: {
     maxHealth: 1600,
     heavyStaggerPoise: 80, // hits with at least this poise damage use the big hit reaction
-    loadout: ['greatsword', 'katana'], // starting weapon per player slot (1/2 and M swap in testing)
+    loadout: ['greatsword', 'katana'], // starting weapon per player slot (1/2/3 and M swap in training)
   },
 
   stamina: {
     max: 100,
     regenPerSec: 45,
     regenDelayTicks: 30,   // pause after spending stamina before it refills
-    sprintDrainPerSec: 16,
+    sprintDrainPerSec: 18,
+    runDrainPerSec: 4,     // running (not walking) slowly drains stamina instead of refilling it
+  },
+
+  combat: {
+    counterDamageMul: 1.15, // hitting a fighter mid-attack (weapons may override: counterMul)
   },
 
   dodge: {
@@ -163,8 +168,8 @@ export const CONFIG = {
   character: {
     model: 'assets/models/Knight.glb',
     tints: [
-      { body: 0x8d8f9c, cape: 0x4a1a1c }, // player 1: blackened steel, blood-red cape
-      { body: 0x8a7a66, cape: 0x1c2436 }, // player 2: tarnished bronze, midnight cape
+      { body: 0x9fa3b8, cape: 0x8a1f2c }, // player 1: moonlit steel, crimson cape
+      { body: 0xb09676, cape: 0x24346a }, // player 2: burnished bronze, royal-blue cape
     ],
     metalness: 0.35,
     roughness: 0.55,
@@ -210,13 +215,14 @@ export const CONFIG = {
     shadows: true,
     shadowMapSize: 2048,
     bloom: true,
-    bloomStrength: 0.55,
-    bloomRadius: 0.5,
-    bloomThreshold: 0.82,
-    exposure: 1.2,
-    fogColor: 0x0d0f14,
-    fogDensity: 0.03,
-    environmentIntensity: 0.28,
+    bloomStrength: 0.5,
+    bloomRadius: 0.45,
+    bloomThreshold: 0.86,
+    exposure: 1.05,         // Neutral tone mapping keeps the stylised palette's hues
+    fogColor: 0x2b2a4c,     // matches the sky's horizon
+    fogNear: 24,
+    fogFar: 150,
+    environmentIntensity: 0.55,
   },
 };
 

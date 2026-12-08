@@ -163,7 +163,10 @@ export class Rollback {
 
   collectEvents(f) {
     for (const e of this.world.drainEvents()) {
-      const key = `${e.type}|${e.tick}|${e.id ?? e.attacker}|${e.defender ?? ''}|${e.attack ?? ''}`;
+      // Fighter events are keyed by the action they belong to, not their tick: when a late input
+      // shifts a swing by a frame, the re-simulated hit is the same hit (shown once, not twice).
+      const when = e.aid !== undefined ? `a${e.aid}` : `t${e.tick}`;
+      const key = `${e.type}|${when}|${e.id ?? e.attacker}|${e.defender ?? ''}|${e.attack ?? ''}`;
       if (this.seenEvents.has(key)) continue;
       this.seenEvents.set(key, f);
       this.events.push(e);

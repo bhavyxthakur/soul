@@ -24,6 +24,12 @@
 //   • I-frames make the defender ignore hits entirely; the same swing may still
 //     connect on a later active tick if the i-frames end first.
 //   • Staggered fighters cannot act until the stagger ends (inputs are buffered).
+//   • Input queue: up to QUEUE_MAX presses are remembered in order. A press made during
+//     a committed action (attack, dodge, jump, finisher, blockstun) waits until that action
+//     can be cancelled, so a quick light-light-heavy or light-roll string all comes out.
+//     Otherwise (locomotion with no stamina, stagger) a press expires after bufferTicks.
+//   • Light → heavy inside a combo becomes the weapon's comboHeavy (a faster, uncharged ender).
+//   • Counter hit: striking a fighter who is mid-attack deals extra damage (counterMul).
 //   • Any action except guarding needs stamina > 0; costs can drive stamina to 0, never below.
 
 import { CONFIG } from '../config.js';
@@ -33,7 +39,11 @@ import { WEAPONS, attackTotalTicks } from './weapons.js';
 const easeOut = (t) => 1 - (1 - t) * (1 - t);
 const smooth = (t) => t * t * (3 - 2 * t);
 const clamp01 = (t) => Math.min(Math.max(t, 0), 1);
-const ACTIONS = new Set(['dodge', 'light', 'heavy', 'jump', 'guard']);
+export const ACTIONS = new Set(['dodge', 'light', 'heavy', 'jump', 'guard']);
+export const QUEUE_MAX = 2;
+// States that end on their own: queued presses wait for them instead of expiring.
+// (Not the finisher: the presses that started it must not spill out as a swing at the downed victim.)
+const HOLD_STATES = new Set(['attack', 'roll', 'backstep', 'jump']);
 
 /** Height above the ground at (fractional) jump tick t. */
 export function jumpHeight(t) {
@@ -83,7 +93,10 @@ export class FighterSim {
     this.state = 'locomotion';
     this.stateTick = 0;
     this.action = null;  // current action data (dodge direction, attack def, …)
-    this.actionId = 0;   // increments on every new action (and every block) so views can restart animations
+    // Increments on every new action (and every block) so views can restart animations, and so
+    // rollback can recognise a re-simulated event as the same one. Never restarts (not even
+    // between rounds), so an old round's event can't be mistaken for a new one.
+    this.actionId = (this.actionId ?? 0) + 1;
     this.hitstop = 0;    // frozen ticks after an impact
 
     this.health = CONFIG.fighter.maxHealth;
@@ -102,7 +115,7 @@ export class FighterSim {
     this.dodgeHeldTicks = 0;
     this.sprintedThisPress = false;
     this.sprintBlocked = false; // ran out of stamina; must release Space to sprint again
-    this.buffered = null;       // { type: 'dodge'|'light'|'heavy'|'jump'|'guard', ticksLeft }
+    this.queue = [];            // [{ type: 'dodge'|'light'|'heavy'|'jump'|'guard', ticksLeft }], oldest first
   }
 
   get speed() {
@@ -199,9 +212,11 @@ export class FighterSim {
     if (input.dodgeHeld) this.dodgeHeldTicks++;
     else if (this.dodgeHeldTicks > 0) this.releaseDodge();
 
+    // Same-tick presses queue in this order: jump before attacks (jump + attack = jump attack),
+    // light before heavy (light + heavy = light, then the combo ender).
+    if (input.jumpPressed) this.buffer('jump');
     if (input.lightPressed) this.buffer('light');
     if (input.heavyPressed) this.buffer('heavy');
-    if (input.jumpPressed) this.buffer('jump');
     if (input.guardPressed) this.buffer('guard');
   }
 
@@ -212,15 +227,27 @@ export class FighterSim {
     this.sprintBlocked = false;
   }
 
+  /** Queue a press. When the queue is full the newest press replaces the last one. */
   buffer(type) {
-    this.buffered = { type, ticksLeft: CONFIG.dodge.bufferTicks };
+    const entry = { type, ticksLeft: CONFIG.dodge.bufferTicks };
+    if (this.queue.length >= QUEUE_MAX) this.queue[this.queue.length - 1] = entry;
+    else this.queue.push(entry);
+  }
+
+  /** Is the current action one that queued presses should wait for? */
+  get holdsQueue() {
+    return HOLD_STATES.has(this.state) || (this.state === 'guard' && this.action.blockstun > 0);
   }
 
   tryBufferedAction(move, world) {
-    const b = this.buffered;
-    if (!b || !ACTIONS.has(b.type)) return;
+    const b = this.queue[0];
+    if (!b) return;
+    if (!ACTIONS.has(b.type)) {
+      this.queue.shift();
+      return;
+    }
     if (this.canAct(b.type)) {
-      this.buffered = null;
+      this.queue.shift();
       if (b.type === 'dodge') this.startDodge(move, world);
       else if (b.type === 'jump') this.startJump(move, world);
       else if (b.type === 'guard') this.startGuard(true, world);
@@ -229,8 +256,8 @@ export class FighterSim {
         if (victim) this.startFinisher(victim, world);
         else this.startAttack(b.type, move, world);
       }
-    } else if (--b.ticksLeft <= 0) {
-      this.buffered = null;
+    } else if (!this.holdsQueue && --b.ticksLeft <= 0) {
+      this.queue.shift();
     }
   }
 
@@ -302,7 +329,7 @@ export class FighterSim {
       // Direction relative to facing: 0 forward, ±PI back, -PI/2 right, +PI/2 left.
       localAngle: wrapAngle(Math.atan2(dirX, dirZ) - this.yaw),
     });
-    world.emit({ type: 'dodge', id: this.id });
+    world.emit({ type: 'dodge', id: this.id, aid: this.actionId });
   }
 
   tickDodge() {
@@ -324,7 +351,7 @@ export class FighterSim {
     this.sprinting = false;
     this.vx = this.vz = 0;
     this.setState('jump', { jvx: move.x * speed, jvz: move.z * speed });
-    world.emit({ type: 'jump', id: this.id });
+    world.emit({ type: 'jump', id: this.id, aid: this.actionId });
   }
 
   tickJump(dt, world) {
@@ -334,7 +361,7 @@ export class FighterSim {
     if (t <= landAt) this.moveBy(this.action.jvx * dt, this.action.jvz * dt);
     else this.vx = this.vz = 0;
     if (this.lockTargetId !== null) this.faceTarget(world, CONFIG.player.lockTurnSpeed * dt);
-    if (t === landAt) world.emit({ type: 'land', id: this.id });
+    if (t === landAt) world.emit({ type: 'land', id: this.id, aid: this.actionId });
     if (t >= landAt + J.landTicks) this.toLocomotion();
   }
 
@@ -346,7 +373,7 @@ export class FighterSim {
     if (fresh) this.guardCooldown = G.spamTicks;
     this.sprinting = false;
     this.setState('guard', { perfectTicks, blockstun: 0, kbX: 0, kbZ: 0, kb: 0, kbTicks: 0, kbT: 0 });
-    world.emit({ type: 'guard', id: this.id });
+    world.emit({ type: 'guard', id: this.id, aid: this.actionId });
   }
 
   tickGuard(input, move, dt, world) {
@@ -406,9 +433,10 @@ export class FighterSim {
     this.sprinting = false;
     this.vx = this.vz = 0;
     this.poise = 0;
+    this.queue = []; // mashed presses that triggered the finisher are spent
     this.setState('finisher', { victimId: victim.id, dirX, dirZ, travel: Math.max(0, d + F.endOffset) });
     victim.getFinished(this, F, dirX, dirZ);
-    world.emit({ type: 'finisherStart', id: this.id, victim: victim.id, weapon: this.weapon.id });
+    world.emit({ type: 'finisherStart', id: this.id, aid: this.actionId, victim: victim.id, weapon: this.weapon.id });
   }
 
   tickFinisher(world) {
@@ -426,7 +454,7 @@ export class FighterSim {
         v.health = Math.max(0, v.health - F.damage);
         this.hitstop = v.hitstop = F.hitstopTicks;
         world.emit({
-          type: 'finisher', attacker: this.id, defender: v.id, damage: F.damage, weapon: this.weapon.id,
+          type: 'finisher', attacker: this.id, aid: this.actionId, defender: v.id, damage: F.damage, weapon: this.weapon.id,
           heavy: true, x: (this.x + v.x) / 2, z: (this.z + v.z) / 2, defX: v.x, defZ: v.z,
         });
         if (v.health <= 0) v.die(this, world);
@@ -440,7 +468,7 @@ export class FighterSim {
     this.yaw = Math.atan2(-dirX, -dirZ); // face the attacker
     this.sprinting = false;
     this.vx = this.vz = 0;
-    this.buffered = null;
+    this.queue = [];
     this.guardPoise = CONFIG.guard.poiseMax;
     this.setState('finished', {
       attackerId: attacker.id,
@@ -470,7 +498,7 @@ export class FighterSim {
     const prev = this.state === 'attack' ? this.action : null;
     let name;
     if (this.state === 'jump') name = kind === 'heavy' ? 'jumpHeavy' : 'jumpLight';
-    else if (kind === 'heavy') name = 'heavy';
+    else if (kind === 'heavy') name = prev && prev.kind === 'light' && this.weapon.attacks.comboHeavy ? 'comboHeavy' : 'heavy';
     else if (this.state === 'roll' || this.state === 'backstep') name = 'rollLight';
     else if (this.sprinting) name = 'sprintLight';
     else if (prev && prev.kind === 'light') name = prev.def.next; // light chains along the combo route
@@ -489,7 +517,7 @@ export class FighterSim {
     this.vx = this.vz = 0;
     this.poise = def.hyperArmor ? def.hyperArmor.poise : 0;
     this.setState('attack', { def, name, kind: kind === 'heavy' ? 'heavy' : 'light', hitIds: new Set(), charge: 0, chargeDone: false, ...air });
-    world.emit({ type: 'attackStart', id: this.id, attack: name, weapon: this.weapon.id });
+    world.emit({ type: 'attackStart', id: this.id, aid: this.actionId, attack: name, weapon: this.weapon.id });
   }
 
   tickAttack(input, dt, world) {
@@ -508,7 +536,7 @@ export class FighterSim {
       a.chargeDone = true;
     }
     const t = this.stateTick;
-    if (t === def.startup) world.emit({ type: 'swing', id: this.id, weapon: this.weapon.id, heavy: a.kind === 'heavy' || !!def.air });
+    if (t === def.startup) world.emit({ type: 'swing', id: this.id, aid: this.actionId, weapon: this.weapon.id, heavy: a.kind === 'heavy' || !!def.air });
 
     // Tracking toward a locked target during early startup only.
     if (this.lockTargetId !== null && t < def.trackingTicks) this.faceTarget(world, def.trackingSpeed * dt);
@@ -518,7 +546,7 @@ export class FighterSim {
       const k = t < def.startup ? 1 - t / def.startup : 0;
       if (k > 0) this.moveBy(a.jvx * k * dt, a.jvz * k * dt);
       else this.vx = this.vz = 0;
-      if (t === def.startup) world.emit({ type: 'land', id: this.id });
+      if (t === def.startup) world.emit({ type: 'land', id: this.id, aid: this.actionId });
     } else if (def.lunge) {
       const { distance, from, to } = def.lunge;
       const span = Math.max(1, to - from);
@@ -607,7 +635,7 @@ export class FighterSim {
     const [kbX, kbZ] = this.awayFrom(defender);
     this.sprinting = false;
     this.vx = this.vz = 0;
-    this.buffered = null;
+    this.queue = []; // a deflected attacker's follow-ups are lost
     this.setState('stagger', {
       ticks: G.deflectStunTicks + (big ? G.deflectStunHeavyExtra : 0),
       heavy: true,
@@ -621,10 +649,10 @@ export class FighterSim {
   die(attacker, world) {
     this.sprinting = false;
     this.lockTargetId = null;
-    this.buffered = null;
+    this.queue = [];
     this.vx = this.vz = 0;
     this.setState('dead', { killerId: attacker.id });
-    world.emit({ type: 'death', id: this.id, by: attacker.id });
+    world.emit({ type: 'death', id: this.id, aid: this.actionId, by: attacker.id });
     return 'death';
   }
 
@@ -713,10 +741,20 @@ export class FighterSim {
     this.regenDelay = CONFIG.stamina.regenDelayTicks;
   }
 
+  /** Running (not walking, not sprinting) on foot: costs a little stamina instead of refilling it. */
+  get running() {
+    return this.state === 'locomotion' && !this.sprinting && !this.walking && this.speed > CONFIG.player.walkSpeed + 0.3;
+  }
+
   tickStamina(dt) {
     const S = CONFIG.stamina;
     const guarding = this.state === 'guard';
     if (this.sprinting || (this.state !== 'locomotion' && !guarding)) return; // no regen while acting
+    if (this.running) {
+      // No regen delay: stop (or walk) and it refills straight away.
+      this.stamina = Math.max(0, this.stamina - S.runDrainPerSec * dt);
+      return;
+    }
     if (this.regenDelay > 0) {
       this.regenDelay--;
       return;

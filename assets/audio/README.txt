@@ -11,6 +11,8 @@ Sound names (file name without extension):
   hit_greatsword          greatsword light hit
   heavy_hit_greatsword    greatsword heavy hit
   swing_katana / heavy_swing_katana / hit_katana / heavy_hit_katana   katana equivalents
+  swing_rapier / heavy_swing_rapier / hit_rapier / heavy_hit_rapier   rapier equivalents
+  counter                 extra sting when a hit lands mid-attack (counter hit)
   roll                    dodge / backstep
   jump / land             jump takeoff / touching down (also a jump attack's slam)
   guard                   guard raised
@@ -19,6 +21,7 @@ Sound names (file name without extension):
   guard_break             guard broken: the defender is stunned
   finisher_greatsword     greatsword finisher starts (front-flip cleave)
   finisher_katana         katana finisher starts (sliding draw-cut)
+  finisher_rapier         rapier finisher starts (pirouette thrust)
   finisher_hit            a finisher's blow lands
   death                   a fighter dies
 

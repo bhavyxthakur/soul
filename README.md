@@ -5,7 +5,7 @@
 ### *Two blades enter. One walks away.*
 
 A 3D third-person **1v1 soulslike duel** that runs in your browser.
-Pick a blade, send your friend a link, and fight in a ruined gothic arena.
+Pick a blade, send your friend a link, and fight in a moonlit, low-poly castle ruin.
 
 **No download · No account · Free**
 
@@ -19,16 +19,22 @@ Soulslike Arena is a 1v1 duel with heavy, deliberate combat. Every swing commits
 every roll costs stamina, and every mistake gets punished. It is built around reading
 your opponent rather than mashing buttons.
 
-- 🗡️ **Two weapons, two playstyles**
+- 🗡️ **Three weapons, three playstyles**
   - **Ashen Greatsword:** slow, brutal, with hyper armor that lets you swing through hits.
   - **Moonless Katana:** fast, precise and relentless.
-- 🌀 **Soulslike combat:** light combos, chargeable heavy attacks, running attacks, roll attacks, jump attacks, rolls with invincibility frames, a backstep, sprint, lock-on and stamina.
-- 💀 **Finishers:** break your opponent's guard and finish them in style. The **Ashen Greatsword** front-flips into a crushing cleave; the **Moonless Katana** slides straight through its victim with a draw-cut.
+  - **Thornveil Rapier:** lightning thrusts that barely cost stamina. It deals the least damage, but hits hardest on a **counter**.
+- 🌀 **Fluid soulslike combat:** light combos with heavy enders, chargeable heavy attacks, running attacks, roll attacks, jump attacks, rolls with invincibility frames, a backstep, sprint, lock-on and stamina.
+- ⛓️ **Combos that keep up with your fingers:** the game remembers your next two presses and plays them in order, so light → light → heavy or attack → roll come out exactly as you typed them.
+- 💀 **Finishers:** break your opponent's guard and finish them in style.
+  - The **Ashen Greatsword** front-flips into a crushing cleave.
+  - The **Moonless Katana** slides straight through its victim with a draw-cut.
+  - The **Thornveil Rapier** pirouettes into a piercing thrust.
 - 🛡️ **Guard & deflect:** tap guard right before a hit to **deflect** it and leave the attacker open. Guard too late and you only **block**: you take some damage, and your guard can break.
 - 🌐 **Online with a friend:** host a room, share a link, play. The connection runs directly between your two browsers.
 - ⚡ **Rollback netcode:** the same technique fighting games use, so the game stays responsive even with some lag.
+- 🎨 **One consistent art style:** chunky, low-poly and hand-built, from the knights to the castle walls, braziers, banners and the twilight sky.
 - 🏆 **Ranked-style matches:** single round, best of 3 or best of 5, with a round timer, announcer calls and instant rematches.
-- 🎯 **Training ground:** practise against a dummy that can idle, strafe, roll, attack, guard or deflect.
+- 🎯 **Training ground:** practise against a dummy that can idle, strafe, roll, attack, mash full combos, guard or deflect.
 - ⌨️ **Fully rebindable controls.**
 
 ---
@@ -73,13 +79,15 @@ and change any of them. Each action has two slots, and every key and mouse butto
 
 - **Win a round** by knocking out your opponent. If the **2-minute** timer runs out, the fighter with more health wins.
 - **Win the match** by taking the most rounds (for example, 2 out of 3).
-- **Stamina** is everything. Attacking, rolling, jumping and sprinting all drain it. Run out and you're open.
+- **Stamina** is everything. Attacking, rolling, jumping and sprinting all drain it, and even running costs a little: walk or stand still to catch your breath. Run out and you're open.
 - **Rolls** make you invincible for most of the roll. Time them right and you go straight through an attack.
 - **Deflect:** tap guard just before a blow lands. You take no damage and the attacker staggers back, wide open for a punish. Mashing the button shrinks the timing window.
 - **Block:** a guard raised too early only blocks. You take 30% damage and your **guard poise** (the gold bar) drains. When it runs out, your guard breaks and you're stunned.
 - **Finishers:** when a guard breaks, step in and attack (the **Finisher** prompt appears). Both fighters are locked into the move; it deals heavy but fair damage (15–19% of max health), then the victim gets back up.
 - **Jump attacks** hit hard and crush guards: a greatsword jump heavy breaks a full guard in one blow.
 - **Running and rolling attacks:** attack while sprinting for a lunging strike, or attack out of a roll for a quick counter.
+- **Combos:** keep pressing light to chain your weapon's string. Press heavy during a string for a faster **combo ender**: the greatsword's spinning cleave, the katana's rising double cut, the rapier's dashing lunge.
+- **Counter hits:** strike an opponent in the middle of their own attack for extra damage (+15%, or +40% with the rapier).
 - **Greatsword attacks** have *hyper armor*: they can't be interrupted by light hits, but a deflect still stops them.
 
 ---
@@ -101,7 +109,7 @@ See [LICENSE](LICENSE). Third-party assets and libraries keep their own licenses
 - **Deterministic 60 Hz simulation** with GGPO-style rollback netcode
 - Plain JavaScript, HTML and CSS, with no framework and no build step
 
-Art comes from free CC0 assets: the knight by **KayKit**, and the textures and sky by **Poly Haven**. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
+The knight and its animations come from the free CC0 **KayKit** Adventurers pack. The arena, sky and all three weapons are built in code to match its style. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
 
 <details>
 <summary><b>Project structure</b></summary>
@@ -118,7 +126,7 @@ js/view/              visuals: characters, camera, HUD, effects, sound hooks
 js/world/             the arena
 js/ui/menu.js         menu screens
 tools/balance.mjs     weapon balance report (node tools/balance.mjs)
-assets/               models, textures, sky, your sounds
+assets/               the knight model, your sounds
 ```
 </details>
 

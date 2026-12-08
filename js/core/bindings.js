@@ -44,6 +44,7 @@ export const FIXED_BINDINGS = {
   dummyMode: ['KeyN'],
   weapon1: ['Digit1'],
   weapon2: ['Digit2'],
+  weapon3: ['Digit3'],
   dummyWeapon: ['KeyM'],
 };
 

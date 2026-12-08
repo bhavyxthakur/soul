@@ -6,6 +6,7 @@
 import { CONFIG } from '../config.js';
 import { WEAPONS, isWeaponId } from './weapons.js';
 import { Match } from './match.js';
+import { ACTIONS, QUEUE_MAX } from './fighter.js';
 
 const FIGHTER_FIELDS = [
   'x', 'z', 'yaw', 'prevX', 'prevZ', 'prevYaw', 'vx', 'vz',
@@ -39,7 +40,7 @@ function loadAction(f, a) {
 }
 
 export function saveFighter(f) {
-  const s = { weapon: f.weapon.id, action: saveAction(f.action), buffered: f.buffered ? { ...f.buffered } : null };
+  const s = { weapon: f.weapon.id, action: saveAction(f.action), queue: f.queue.map((q) => ({ ...q })) };
   for (const k of FIGHTER_FIELDS) s[k] = f[k];
   return s;
 }
@@ -48,7 +49,7 @@ export function loadFighter(f, s) {
   f.weapon = WEAPONS[s.weapon];
   for (const k of FIGHTER_FIELDS) f[k] = s[k];
   f.action = loadAction(f, s.action);
-  f.buffered = s.buffered ? { ...s.buffered } : null;
+  f.queue = s.queue.map((q) => ({ ...q }));
 }
 
 const STATES = new Set(['locomotion', 'roll', 'backstep', 'attack', 'jump', 'guard', 'stagger', 'finisher', 'finished', 'dead']);
@@ -62,6 +63,8 @@ export function isValidSnapshot(world, snap) {
     if (!f || !isWeaponId(f.weapon) || !STATES.has(f.state)) return false;
     if (!NUMBER_FIELDS.every((k) => Number.isFinite(f[k]))) return false;
     if (f.lockTargetId !== null && !world.fighters.some((o) => o.id === f.lockTargetId)) return false;
+    if (!Array.isArray(f.queue) || f.queue.length > QUEUE_MAX) return false;
+    if (!f.queue.every((q) => q && ACTIONS.has(q.type) && Number.isInteger(q.ticksLeft) && q.ticksLeft >= 0 && q.ticksLeft <= CONFIG.dodge.bufferTicks)) return false;
     const a = f.action;
     if (f.state === 'locomotion') return a === null;
     if (!a || typeof a !== 'object') return false;

@@ -1,40 +1,32 @@
 import * as THREE from 'three';
 
-// Geometry helpers that scale UVs to world size, so a texture keeps a
-// constant real-world tile size (in metres) on any shape.
+// Small geometry / texture helpers shared by the arena and effects.
 
-export function boxWorldUV(w, h, d, tile = 2) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  const uv = g.attributes.uv;
-  // Face order: +x, -x, +y, -y, +z, -z (4 vertices each).
-  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  for (let f = 0; f < 6; f++) {
-    for (let v = 0; v < 4; v++) {
-      const i = f * 4 + v;
-      uv.setXY(i, (uv.getX(i) * dims[f][0]) / tile, (uv.getY(i) * dims[f][1]) / tile);
-    }
-  }
+/**
+ * Chunky flagstone: an annular sector (r0…r1, angles a0…a1 around +Y) extruded `height`
+ * with a one-step bevel, top face at y = 0. Flat-shaded materials give it the faceted look.
+ */
+export function sectorGeometry(r0, r1, a0, a1, height, bevel = 0.03) {
+  const shape = new THREE.Shape();
+  const steps = Math.max(2, Math.ceil(((a1 - a0) * r1) / 0.45));
+  const at = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
+  shape.moveTo(...at(r0, a0));
+  for (let i = 0; i <= steps; i++) shape.lineTo(...at(r1, a0 + ((a1 - a0) * i) / steps));
+  for (let i = steps; i >= 0; i--) shape.lineTo(...at(r0, a0 + ((a1 - a0) * i) / steps));
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 1,
+  });
+  g.rotateX(-Math.PI / 2); // extrusion (+Z) → up (+Y)
+  g.translate(0, -height - bevel, 0);
+  g.computeVertexNormals();
   return g;
 }
 
-export function cylinderWorldUV(rTop, rBottom, h, segments = 16, tile = 2) {
-  const g = new THREE.CylinderGeometry(rTop, rBottom, h, segments, 1);
-  const uv = g.attributes.uv;
-  const circumference = 2 * Math.PI * Math.max(rTop, rBottom);
-  const sideVerts = (segments + 1) * 2; // side vertices come first
-  for (let i = 0; i < sideVerts; i++) {
-    uv.setXY(i, (uv.getX(i) * circumference) / tile, (uv.getY(i) * h) / tile);
-  }
-  return g;
-}
-
-export function scaleUV(geometry, su, sv = su) {
-  const uv = geometry.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
-  return geometry;
-}
-
-/** Soft radial gradient texture for glows, fire and mist. */
+/** Soft radial gradient texture for glows, fire, mist and the moon. */
 export function radialTexture(stops) {
   const size = 128;
   const canvas = document.createElement('canvas');
