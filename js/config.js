@@ -166,17 +166,14 @@ export const CONFIG = {
 
   character: {
     model: 'assets/models/Knight.glb',
-    tints: [
-      { body: 0x6c707c, cape: 0x3a0a10 }, // player 1: blackened steel, dried-blood cape
-      { body: 0x7c6650, cape: 0x1c2234 }, // player 2: tarnished bronze, grave-black cape
-    ],
-    metalness: 0.6,
-    roughness: 0.4,
-    faceColor: 0x0c0a0a, // the face under the visor: shadow, not a cartoon face
-    // Bone-length multipliers that turn the chibi source model into adult proportions.
-    proportions: { head: 0.27, legs: 2.45, arms: 1.55, torso: 1.45, neck: 0.78 },
-    // Props baked into the KayKit model that we hide (custom weapons come in later batches).
-    hiddenMeshes: /Shield|Sword|Offhand/i,
+    // Player colours (capes, scarves, plumes, cords), so two knights are easy to tell apart,
+    // and a tint on the armour (player 2's steel is a little warmer).
+    playerCloth: [0x8a141c, 0x1f4690],
+    playerPlate: [0xffffff, 0xeee2d0],
+    // Adult skeleton: multipliers on the source rig's bone offsets (the KayKit rig is a chibi).
+    // thigh/shin: upper/lower leg length; arm: shoulder width and every arm segment (one factor
+    // keeps two-handed grips together); spine/chest/neck: torso segments.
+    skeleton: { thigh: 2.64, shin: 3.45, hipWidth: 0.85, spine: 1.0, chest: 1.15, neck: 1.25, arm: 1.45 },
     weaponBone: 'handslot.r',
     clips: {
       idle: 'Idle',
@@ -220,13 +217,13 @@ export const CONFIG = {
     bloomStrength: 0.55,
     bloomRadius: 0.5,
     bloomThreshold: 0.82,
-    exposure: 1.15,         // ACES filmic tone mapping
-    fogColor: 0x10121a,     // matches the sky's horizon
-    fogNear: 14,
-    fogFar: 95,
-    environmentIntensity: 0.75,
+    exposure: 1.45,         // ACES filmic tone mapping
+    fogColor: 0x1b1f2b,     // matches the sky's horizon
+    fogNear: 22,
+    fogFar: 130,
+    environmentIntensity: 1.0,
     // Final colour grade (js/view/grading.js); set to null to turn it off.
-    grading: { saturation: 0.78, redKeep: 0.75, contrast: 0.12, vignette: 0.42, grain: 0.045 },
+    grading: { saturation: 0.86, redKeep: 0.75, contrast: 0.1, vignette: 0.28, grain: 0.035 },
   },
 };
 

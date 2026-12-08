@@ -13,7 +13,7 @@ import { surfaceSet, surfaceMaterial, cloudTexture, bloodTexture } from './textu
 // where the layout says it is.
 
 const P = {
-  skyTop: 0x020307, skyMid: 0x080a11, skyHorizon: 0x161922, skyGlow: 0x5d6680,
+  skyTop: 0x04060c, skyMid: 0x0d1019, skyHorizon: 0x22273a, skyGlow: 0x6d7894,
   stoneTint: [0xffffff, 0xf2f0ee, 0xe6e4e2, 0xfaf6f0, 0xdedad8],
   bandTint: [0xb8b4b4, 0xaaa6a6, 0xc4bebc],
   grout: 0x09080a,
@@ -103,7 +103,7 @@ export function createArena(scene, renderer, layout) {
   group.add(clouds);
 
   // ── Lighting ────────────────────────────────────────────────────────────
-  const moon = new THREE.DirectionalLight(0xa9b8e0, 1.7);
+  const moon = new THREE.DirectionalLight(0xb4c2e6, 2.5);
   moon.position.copy(moonDir).multiplyScalar(30);
   moon.castShadow = G.shadows;
   moon.shadow.mapSize.set(G.shadowMapSize, G.shadowMapSize);
@@ -115,9 +115,9 @@ export function createArena(scene, renderer, layout) {
   moon.shadow.bias = -0.0004;
   moon.shadow.normalBias = 0.035;
   group.add(moon);
-  group.add(new THREE.HemisphereLight(0x3e4666, 0x0e0b0e, 0.9));
+  group.add(new THREE.HemisphereLight(0x56607e, 0x1a1514, 1.4));
   // Cold back light so armour silhouettes separate from the dark walls.
-  const rim = new THREE.DirectionalLight(0x8494c4, 1.0);
+  const rim = new THREE.DirectionalLight(0x8c9ccc, 1.1);
   rim.position.set(16, 8, 12);
   group.add(rim);
 

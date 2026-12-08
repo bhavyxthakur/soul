@@ -7,9 +7,9 @@ import * as THREE from 'three';
 
 const mat = (color, metalness, roughness) => new THREE.MeshStandardMaterial({ color, metalness, roughness });
 const PAL = {
-  iron: () => mat(0x6a6870, 0.9, 0.36),
+  iron: () => mat(0x74727a, 0.6, 0.55),
   darkIron: () => mat(0x211f25, 0.85, 0.5),
-  steel: () => mat(0xa9adb6, 0.95, 0.2),
+  steel: () => mat(0xa4a8b2, 0.9, 0.34),
   leather: () => mat(0x2a1a12, 0, 0.85),
   wrap: () => mat(0x0e0c10, 0, 0.8),
   crimson: () => mat(0x4c0a12, 0.1, 0.6),
@@ -38,7 +38,7 @@ function part(group, geo, material, y = 0, setup) {
   return m;
 }
 
-function finish(group, baseY, tipY) {
+function finish(group, baseY, tipY, offhandY = null) {
   group.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
@@ -49,6 +49,13 @@ function finish(group, baseY, tipY) {
   group.add(base, tip);
   group.userData.base = base;
   group.userData.tip = tip;
+  if (offhandY !== null) {
+    // Where the off hand closes on a two-handed grip (the view reaches the left hand to it).
+    const off = new THREE.Object3D();
+    off.position.y = offhandY;
+    group.add(off);
+    group.userData.offhand = off;
+  }
   return group;
 }
 
@@ -85,7 +92,7 @@ export function createGreatsword() {
     m.rotation.x = Math.PI / 2;
   });
 
-  return finish(g, 0.3, 1.92);
+  return finish(g, 0.3, 1.92, -0.16);
 }
 
 /** Moonless Katana: slender curved blade, black wrapped grip, dark iron guard. ~1.25 m overall. */
@@ -155,7 +162,7 @@ export function createRapier() {
     PAL.steel(),
   );
 
-  return finish(g, 0.25, 1.16);
+  return finish(g, 0.25, 1.16, -0.15); // off hand cups the pommel for two-handed thrusts
 }
 
 export const WEAPON_MODELS = {

@@ -5,6 +5,7 @@ import { damp, lerp, lerpAngle, wrapAngle } from '../core/math.js';
 import { sweptSlice } from '../sim/combat.js';
 import { heightAt } from '../sim/fighter.js';
 import { WEAPON_MODELS } from './weaponModels.js';
+import { buildKnight, KNIGHT_STYLES } from './knightArmour.js';
 import { WEAPONS } from '../sim/weapons.js';
 import { WeaponTrail } from './weaponTrail.js';
 
@@ -67,33 +68,30 @@ export class FighterView {
     this.clips = new Map(); // name → AnimationClip (cached lookups)
     this.root = new THREE.Group();
 
-    const tint = C.tints[playerIndex % C.tints.length];
+    this.cloth = C.playerCloth[playerIndex % C.playerCloth.length];
+    this.plateTint = C.playerPlate[playerIndex % C.playerPlate.length];
     this.materials = [];
+    // Only the KayKit skeleton and its animations are used: its chibi meshes are hidden and the
+    // knight is a suit of plate built onto the bones (see knightArmour.js).
     const model = cloneSkinned(gltf.scene);
     model.traverse((o) => {
-      if (!o.isMesh) return;
-      if (C.hiddenMeshes.test(o.name)) {
-        o.visible = false;
-        return;
-      }
-      o.castShadow = true;
-      o.receiveShadow = true;
-      o.material = o.material.clone();
-      const cape = /Cape/i.test(o.name);
-      const face = /Knight_Head/i.test(o.name); // the face under the visor: a shadowed void
-      o.material.color.setHex(cape ? tint.cape : face ? C.faceColor : tint.body);
-      o.material.metalness = cape || face ? 0 : C.metalness;
-      o.material.roughness = cape ? 0.85 : face ? 1 : C.roughness;
-      this.materials.push(o.material);
+      if (o.isMesh) o.visible = false;
     });
 
-    // Adult proportions: the source model is a chibi (huge head, short limbs). Bone lengths and
-    // the head scale are re-applied after every animation update (see applyProportions).
-    this.proportions = setupProportions(model, C.proportions);
+    // Adult skeleton: the source rig has chibi proportions. Bone offsets (and the hip height,
+    // so crouches keep the feet on the ground) are re-applied after every animation update.
+    this.proportions = setupSkeleton(model, C.skeleton);
+    model.updateMatrixWorld(true);
+    this.rest = new Map(); // rest-pose (T-pose) bone matrices in model space: armour is authored there
+    model.traverse((o) => {
+      if (o.isBone) this.rest.set(o.name, { bone: o, matrix: o.matrixWorld.clone() });
+    });
 
-    // Normalise height so gameplay distances (reach, radius) are in real metres.
-    const box = visibleBounds(model);
-    const scale = CONFIG.player.height / (box.max.y - box.min.y);
+    // Normalise size so gameplay distances (reach, radius) are in real metres: the base of the
+    // neck sits at 87 % of the knight's height.
+    const neckY = this.rest.get('head').matrix.elements[13];
+    const scale = (CONFIG.player.height * 0.87) / neckY;
+    this.U = 1 / scale; // model units per metre
     model.scale.setScalar(scale);
     // body: pivot at hip height so a flip turns the knight around its middle.
     this.body = new THREE.Group();
@@ -107,6 +105,11 @@ export class FighterView {
     this.hand = model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(C.weaponBone));
     if (!this.hand) throw new Error(`Weapon bone "${C.weaponBone}" not found`);
     this.modelScale = scale;
+    // Left arm chain, for closing the off hand on a two-handed grip.
+    const bone = (n) => model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n));
+    this.leftArm = { upper: bone('upperarm.l'), lower: bone('lowerarm.l'), wrist: bone('wrist.l'), slot: bone('handslot.l') };
+    this.rightArm = { upper: bone('upperarm.r'), lower: bone('lowerarm.r'), wrist: bone('wrist.r') };
+    this.offhandWeight = 0;
     this.trail = new WeaponTrail(scene);
     this.weaponId = null;
 
@@ -162,6 +165,10 @@ export class FighterView {
     this.weapon = WEAPON_MODELS[weaponId]();
     this.weapon.scale.setScalar(1 / this.modelScale);
     this.hand.add(this.weapon);
+    // Each blade has its own knight.
+    this.armour?.dispose();
+    this.armour = buildKnight(this.rest, this.U, KNIGHT_STYLES[weaponId] ?? KNIGHT_STYLES.greatsword, this.cloth, this.plateTint);
+    this.materials = this.armour.materials;
     this.trail.setColor(WEAPONS[weaponId].trailColor);
 
     const idle = this.mixer.clipAction(this.clip(WEAPONS[weaponId].idleClip));
@@ -222,13 +229,12 @@ export class FighterView {
     this.updateOneShot(sim, sim.hitstop > 0 || charging ? 0 : alpha);
     this.updateLocomotion(dt, sim);
     this.updateGuardLayer(dt, sim);
-    // Undo last frame's proportions first: bones the clips don't animate keep their values,
-    // so re-applying on top of them would compound every frame.
-    undoProportions(this.proportions);
+    // Undo last frame's proportions first: the mixer only writes a bone when its animated value
+    // changes, so re-applying on top of an unwritten bone would compound every frame.
+    undoSkeleton(this.proportions);
     this.mixer.update(dt);
-    applyProportions(this.proportions);
-
-    this.root.updateMatrixWorld(true);
+    applySkeleton(this.proportions);
+    this.finishPose(dt, this.offhandTarget(sim));
     this.weapon.userData.base.getWorldPosition(_base);
     this.weapon.userData.tip.getWorldPosition(_tip);
     this.trail.update(dt, sim.attackPhase === 'active' || finisherSwinging(sim), _base, _tip);
@@ -461,6 +467,78 @@ export class FighterView {
     this.debugArc.position.set(sim.x, 0.03, sim.z);
   }
 
+  /**
+   * Off-hand grip weight: two-handed weapons are held in both hands in their stance, guard and
+   * two-handed attacks (the source clips hold a long shaft, so the left hand is reached to the grip).
+   */
+  offhandTarget(sim) {
+    if (!this.weapon.userData.offhand) return 0;
+    if (this.oneShot) return /^2H_/.test(this.oneShot.key) && sim.state !== 'dead' ? 1 : 0;
+    // Two-handed stance (idle and guard) only for weapons whose stance is two-handed.
+    if (!/^2H_/.test(WEAPONS[this.weaponId].idleClip)) return 0;
+    return Math.min(1, this.locoWeights.idle + this.guardWeight);
+  }
+
+  /** After the mixer: off-hand IK, keep the armour above the floor, then cloth. */
+  finishPose(dt, offhandTarget) {
+    this.offhandWeight += (offhandTarget - this.offhandWeight) * damp(16, dt);
+    this.body.position.y = FLIP_PIVOT;
+    this.root.updateMatrixWorld(true);
+    const off = this.weapon.userData.offhand;
+    if (off && this.offhandWeight > 0.001) {
+      const A = this.leftArm;
+      const B = this.rightArm;
+      // Wrist target that puts the left hand's grip point on the weapon's off-hand point.
+      const leftTarget = () => {
+        off.getWorldPosition(_grip);
+        A.slot.getWorldPosition(_slot);
+        return A.wrist.getWorldPosition(_tgt).sub(_slot).add(_grip);
+      };
+      // Some source poses hold the sword out further than the left arm reaches: bring the right
+      // hand in just enough (keeping the blade's angle) so both hands close on the grip.
+      A.upper.getWorldPosition(_s);
+      const reach = (_s.distanceTo(A.lower.getWorldPosition(_e)) + _e.distanceTo(A.wrist.getWorldPosition(_w))) * 0.97;
+      const excess = leftTarget().distanceTo(_s) - reach;
+      if (excess > 0) {
+        B.wrist.getWorldQuaternion(_qd);
+        const shift = _s.sub(_tgt).normalize().multiplyScalar(excess);
+        B.wrist.getWorldPosition(_rt).add(shift);
+        solveTwoBone(B.upper, B.lower, B.wrist, _rt, this.offhandWeight);
+        B.wrist.parent.getWorldQuaternion(_qa);
+        B.wrist.quaternion.copy(_qa.invert().multiply(_qd));
+        B.wrist.updateMatrixWorld(true);
+      }
+      for (let i = 0; i < 3; i++) solveTwoBone(A.upper, A.lower, A.wrist, leftTarget(), this.offhandWeight);
+    }
+    // Rolls, falls and lying down can push armour into the ground: lift the body just enough.
+    const low = this.armour.lowest();
+    if (low < 0) {
+      this.body.position.y = FLIP_PIVOT - low;
+      this.root.updateMatrixWorld(true);
+    }
+    this.armour.update(dt);
+  }
+
+  /** Hold one clip at `time` seconds, outside of gameplay (pose previews and visual tests). */
+  previewPose(clipName, time) {
+    for (const key of LOCO_KEYS) this.loco[key].setEffectiveWeight(0);
+    this.guardAction.setEffectiveWeight(0);
+    const a = this.oneShotAction(clipName);
+    for (const other of this.oneShotActions.values()) if (other !== a) other.stop();
+    a.reset();
+    a.timeScale = 0;
+    a.setEffectiveWeight(1);
+    a.play();
+    a.time = Math.min(Math.max(time, 0), a.getClip().duration * 0.999);
+    this.oneShot = { action: a, key: clipName, actionId: -1 };
+    undoSkeleton(this.proportions);
+    this.mixer.update(0);
+    applySkeleton(this.proportions);
+    const grip = /^2H_/.test(clipName) && this.weapon.userData.offhand ? 1 : 0;
+    this.offhandWeight = grip;
+    for (let i = 0; i < 40; i++) this.finishPose(1 / 60, grip); // let the cloth settle
+  }
+
   get position() {
     return this.root.position;
   }
@@ -469,9 +547,8 @@ export class FighterView {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot());
     for (const obj of [this.root, this.trail.mesh, this.debugArc]) obj.removeFromParent();
-    // Only what this view owns: the knight's geometry is shared with the loaded glTF (kept for the
-    // next match), its materials were cloned per view, skeletons/bone textures are per clone.
-    for (const m of this.materials) m.dispose();
+    // Only what this view owns: the armour (geometry, materials) and the per-clone skeletons.
+    this.armour.dispose();
     this.root.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());
     disposeObject(this.weapon);
     disposeObject(this.trail.mesh);
@@ -480,59 +557,53 @@ export class FighterView {
 }
 
 /**
- * Find the bones to reshape and measure, in the bind pose, how far the longer legs push the
- * feet below the ground (the hips are lifted by that much every frame).
+ * Lengthen the chibi rig into an adult skeleton (factors from CONFIG.character.skeleton) and
+ * measure, in the rest pose, how much higher the hips must sit for the feet to stay on the
+ * ground. The hips' animated height is scaled by that ratio every frame, so crouches, rolls
+ * and lying down keep the feet and body at the floor.
  */
-function setupProportions(model, P) {
+function setupSkeleton(model, S) {
   const bone = (n) => model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n));
-  const lengthen = [];
+  const list = [];
+  const add = (name, f) => {
+    const b = bone(name);
+    if (b) list.push({ bone: b, f: typeof f === 'number' ? new THREE.Vector3(f, f, f) : f });
+  };
   for (const side of ['l', 'r']) {
-    lengthen.push([bone(`lowerleg.${side}`), P.legs], [bone(`foot.${side}`), P.legs]);
-    lengthen.push([bone(`lowerarm.${side}`), P.arms], [bone(`wrist.${side}`), P.arms]);
+    add(`upperleg.${side}`, new THREE.Vector3(S.hipWidth, 1, 1));
+    add(`lowerleg.${side}`, S.thigh);
+    add(`foot.${side}`, S.shin);
+    // One factor for the whole arm chain (and the shoulders), so two-handed grips stay together.
+    for (const n of ['upperarm', 'lowerarm', 'wrist', 'hand', 'handslot']) add(`${n}.${side}`, S.arm);
   }
-  lengthen.push([bone('chest'), P.torso], [bone('head'), P.neck]);
-  const rest = lengthen.filter(([b]) => b).map(([b, k]) => ({ bone: b, k }));
+  add('spine', S.spine);
+  add('chest', S.chest);
+  add('head', S.neck);
   const hips = bone('hips');
-  const head = bone('head');
   const foot = bone('foot.l');
+  const out = { list, hips, k: 1 };
   model.updateMatrixWorld(true);
   const before = foot.getWorldPosition(new THREE.Vector3()).y;
-  const out = { rest, head, headScale: P.head, hips, lift: 0 };
-  applyProportions(out);
+  applySkeleton(out);
   model.updateMatrixWorld(true);
   const after = foot.getWorldPosition(new THREE.Vector3()).y;
-  const parentScale = hips.parent.getWorldScale(new THREE.Vector3()).y;
-  out.lift = (before - after) / parentScale;
-  hips.position.y += out.lift;
+  const lift = (before - after) / hips.parent.getWorldScale(new THREE.Vector3()).y;
+  out.k = (hips.position.y + lift) / hips.position.y;
+  hips.position.y *= out.k;
   model.updateMatrixWorld(true);
   return out;
 }
 
-/** Exact inverse of applyProportions (run before the mixer writes the next pose). */
-function undoProportions(p) {
-  for (const r of p.rest) r.bone.position.divideScalar(r.k);
-  p.head?.scale.divideScalar(p.headScale);
-  if (p.hips) p.hips.position.y -= p.lift;
+/** Exact inverse of applySkeleton (run before the mixer writes the next pose). */
+function undoSkeleton(p) {
+  for (const r of p.list) r.bone.position.divide(r.f);
+  p.hips.position.y /= p.k;
 }
 
-/** Re-apply the adult proportions on top of whatever pose the mixer just wrote. */
-function applyProportions(p) {
-  for (const r of p.rest) r.bone.position.multiplyScalar(r.k);
-  p.head?.scale.multiplyScalar(p.headScale);
-  if (p.hips) p.hips.position.y += p.lift;
-}
-
-/** Bounds of the visible, skinned meshes in their current pose (hidden props excluded). */
-function visibleBounds(model) {
-  model.updateMatrixWorld(true);
-  const box = new THREE.Box3();
-  const v = new THREE.Vector3();
-  model.traverse((o) => {
-    if (!o.isSkinnedMesh || !o.visible) return;
-    const pos = o.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i += 3) box.expandByPoint(o.localToWorld(o.getVertexPosition(i, v)));
-  });
-  return box;
+/** Re-apply the adult skeleton on top of whatever pose the mixer just wrote. */
+function applySkeleton(p) {
+  for (const r of p.list) r.bone.position.multiply(r.f);
+  p.hips.position.y *= p.k;
 }
 
 /** Front-flip rotation (radians) during a finisher that has one. */
@@ -562,4 +633,62 @@ function dodgeClipFor(localAngle) {
   if (a <= Math.PI / 4) return 'dodgeForward';
   if (a >= (3 * Math.PI) / 4) return 'dodgeBackward';
   return localAngle > 0 ? 'dodgeLeft' : 'dodgeRight';
+}
+
+const _grip = new THREE.Vector3();
+const _slot = new THREE.Vector3();
+const _tgt = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _e = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const _qa = new THREE.Quaternion();
+const _qb = new THREE.Quaternion();
+const _qc = new THREE.Quaternion();
+const _axis = new THREE.Vector3();
+const _qd = new THREE.Quaternion();
+const _rt = new THREE.Vector3();
+
+/** Rotate a bone by world-space rotation r about its own origin. */
+function rotateBoneWorld(bone, r) {
+  bone.parent.getWorldQuaternion(_qa);
+  _qb.copy(_qa).multiply(bone.quaternion); // current world orientation
+  _qb.premultiply(r);
+  bone.quaternion.copy(_qa.invert().multiply(_qb));
+  bone.updateMatrixWorld(true);
+}
+
+/**
+ * Analytic two-bone IK (shoulder → elbow → wrist): bend the elbow to the right angle, then
+ * swing the upper arm so the wrist lands on `target`; blended with the animated pose by `weight`.
+ */
+function solveTwoBone(upper, lower, wrist, target, weight) {
+  const u0 = upper.quaternion.clone();
+  const l0 = lower.quaternion.clone();
+  upper.getWorldPosition(_s);
+  lower.getWorldPosition(_e);
+  wrist.getWorldPosition(_w);
+  const a = _s.distanceTo(_e);
+  const b = _e.distanceTo(_w);
+  const d = Math.min(Math.max(_s.distanceTo(target), Math.abs(a - b) * 1.02 + 1e-4), (a + b) * 0.999);
+  // 1) Elbow: change the interior angle to the one that spans distance d.
+  const es = _s.clone().sub(_e);
+  const ew = _w.clone().sub(_e);
+  const current = es.angleTo(ew);
+  const wanted = Math.acos(Math.min(1, Math.max(-1, (a * a + b * b - d * d) / (2 * a * b))));
+  _axis.crossVectors(es, ew);
+  if (_axis.lengthSq() < 1e-12) _axis.set(0, 1, 0).cross(es);
+  _axis.normalize();
+  rotateBoneWorld(lower, _qc.setFromAxisAngle(_axis, wanted - current));
+  // 2) Shoulder: aim the shoulder→wrist line at the target.
+  wrist.getWorldPosition(_w);
+  const from = _w.sub(_s).normalize();
+  const to = target.clone().sub(_s).normalize();
+  rotateBoneWorld(upper, _qc.setFromUnitVectors(from, to));
+  if (weight < 1) {
+    const u1 = upper.quaternion.clone();
+    const l1 = lower.quaternion.clone();
+    upper.quaternion.slerpQuaternions(u0, u1, weight);
+    lower.quaternion.slerpQuaternions(l0, l1, weight);
+    upper.updateMatrixWorld(true);
+  }
 }

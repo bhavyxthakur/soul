@@ -32,6 +32,7 @@ your opponent rather than mashing buttons.
 - 🛡️ **Guard & deflect:** tap guard right before a hit to **deflect** it and leave the attacker open. Guard too late and you only **block**: you take some damage, and your guard can break.
 - 🌐 **Online with a friend:** host a room, share a link, play. The connection runs directly between your two browsers.
 - ⚡ **Rollback netcode:** the same technique fighting games use, so the game stays responsive even with some lag.
+- 🛡️ **Three knights, one per sword:** the greatsword wields a heavy great-helm knight with a tattered cape, the katana a lean knight in dark lacquered plate with a crescent crest and scarf, the rapier a duellist in bright plate with a plumed armet and half-cape. Every knight has adult proportions and grips two-handed swords with both hands.
 - 🩸 **Dark gothic look:** armoured knights in a blood-stained cathedral ruin under a cold moon, with dead trees, fog, firelit braziers, filmic colour grading and blood that pools where it falls.
 - 🏆 **Ranked-style matches:** single round, best of 3 or best of 5, with a round timer, announcer calls and instant rematches.
 - 🎯 **Training ground:** practise against a dummy that can idle, strafe, roll, attack, mash full combos, guard or deflect.
@@ -109,7 +110,7 @@ See [LICENSE](LICENSE). Third-party assets and libraries keep their own licenses
 - **Deterministic 60 Hz simulation** with GGPO-style rollback netcode
 - Plain JavaScript, HTML and CSS, with no framework and no build step
 
-The knight and its animations come from the free CC0 **KayKit** Adventurers pack. The arena, sky, textures and all three weapons are built in code. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
+The skeleton and animations come from the free CC0 **KayKit** Adventurers pack. The knights' armour, the arena, sky, textures and all three weapons are built in code. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
 
 <details>
 <summary><b>Project structure</b></summary>
@@ -126,7 +127,7 @@ js/view/              visuals: characters, camera, HUD, effects, sound hooks
 js/world/             the arena
 js/ui/menu.js         menu screens
 tools/balance.mjs     weapon balance report (node tools/balance.mjs)
-assets/               the knight model, your sounds
+assets/               the animated skeleton, your sounds
 ```
 </details>
 
