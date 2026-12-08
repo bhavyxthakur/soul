@@ -9,6 +9,7 @@ import { buildKnight, KNIGHT_STYLES } from './knightArmour.js';
 import { WEAPONS } from '../sim/weapons.js';
 import { WeaponTrail } from './weaponTrail.js';
 import { StanceLayer } from './stances.js';
+import { legsFor } from './swings.js';
 
 // Visual representation of a FighterSim. Reads sim state, never writes it.
 // One-shot animations (dodges, attacks, hit reactions, death) are driven by the
@@ -119,6 +120,11 @@ export class FighterView {
     this.behindBack = { bone: hips, wrist: atRest(0.11, 1.1, -0.19), pole: atRest(0.5, 1.25, -0.12) };
     // How each blade is carried while walking, running, guarding and jumping (see stances.js).
     this.stance = new StanceLayer(this, bone, solveTwoBone);
+    // Bones posed after the mixer (IK, stances, swings). The mixer only writes a bone when its
+    // animated value changes, so each frame starts from the mixer's own last pose of these —
+    // otherwise last frame's adjustments would stay in and build on themselves.
+    this.posed = ['spine', 'chest', 'head', 'upperarm.l', 'lowerarm.l', 'wrist.l', 'upperarm.r', 'lowerarm.r', 'wrist.r']
+      .map(bone).filter(Boolean).map((b) => ({ bone: b, q: b.quaternion.clone() }));
     this.trail = new WeaponTrail(scene);
     this.weaponId = null;
 
@@ -204,13 +210,14 @@ export class FighterView {
     return c;
   }
 
-  oneShotAction(clipName) {
-    let a = this.oneShotActions.get(clipName);
+  oneShotAction(clipName, twin = false) {
+    const key = twin ? `${clipName}#twin` : clipName;
+    let a = this.oneShotActions.get(key);
     if (!a) {
-      a = this.mixer.clipAction(this.clip(clipName));
+      a = this.mixer.clipAction(twin ? this.clip(clipName).clone() : this.clip(clipName));
       a.setLoop(THREE.LoopOnce, 1);
       a.clampWhenFinished = true;
-      this.oneShotActions.set(clipName, a);
+      this.oneShotActions.set(key, a);
     }
     return a;
   }
@@ -235,15 +242,12 @@ export class FighterView {
 
     // Frozen pose during hitstop and while a heavy is held at its charge pose (stateTick is pinned).
     const charging = sim.state === 'attack' && sim.action.charge > 0 && !sim.action.chargeDone;
-    this.updateOneShot(sim, sim.hitstop > 0 || charging ? 0 : alpha);
+    const shown = sim.hitstop > 0 || charging ? 0 : alpha;
+    this.updateOneShot(sim, shown);
     this.updateLocomotion(dt, sim);
     this.updateGuardLayer(dt, sim);
-    this.stance.update(dt, sim, this.weaponId);
-    // Undo last frame's proportions first: the mixer only writes a bone when its animated value
-    // changes, so re-applying on top of an unwritten bone would compound every frame.
-    undoSkeleton(this.proportions);
-    this.mixer.update(dt);
-    applySkeleton(this.proportions);
+    this.stance.update(dt, sim, this.weaponId, sim.stateTick + shown);
+    this.runMixer(dt);
     this.finishPose(dt, this.offhandTarget(sim));
     this.weapon.userData.base.getWorldPosition(_base);
     this.weapon.userData.tip.getWorldPosition(_tip);
@@ -284,15 +288,17 @@ export class FighterView {
         return want(key, null, t / sim.action.def.animTicks);
       }
       case 'attack': {
+        // The clip moves the legs and hips; the arms and blade follow the swing (swings.js).
         const d = sim.action.def;
-        const [c0, c1] = d.anim.contact;
-        const dur = this.clip(d.anim.clip).duration;
+        const anim = legsFor(this.weaponId, sim.action.name, d);
+        const [c0, c1] = anim.contact;
+        const dur = this.clip(anim.clip).duration;
         // Piecewise warp: startup → [0, c0], active → [c0, c1], recovery → [c1, end].
         let time;
         if (t < d.startup) time = (t / d.startup) * c0;
         else if (t < d.startup + d.active) time = c0 + ((t - d.startup) / d.active) * (c1 - c0);
         else time = c1 + Math.min(1, (t - d.startup - d.active) / d.recovery) * (dur - c1);
-        return want(d.anim.clip, time, null);
+        return want(anim.clip, time, null);
       }
       case 'jump': {
         // Piecewise warp onto the clip's own crouch / air / landing points.
@@ -354,13 +360,16 @@ export class FighterView {
     }
 
     if (!cur || cur.actionId !== sim.actionId || cur.key !== want.key) {
-      const action = this.oneShotAction(want.key);
+      let action = this.oneShotAction(want.key);
+      // The same clip again (a combo, a second block hit): use its twin so the two cross-fade
+      // instead of the pose jumping back to the first frame.
+      if (cur && cur.action === action) action = this.oneShotAction(want.key, true);
       action.reset(); // also cancels any fade still running on it
       action.timeScale = 0; // time is set manually below
       action.setEffectiveWeight(1);
       action.play();
       // Different clip: cross-fade (weights always sum to 1). Same clip restarting: just restart.
-      if (cur && cur.action !== action) action.crossFadeFrom(cur.action, 0.08, false);
+      if (cur && cur.action !== action) action.crossFadeFrom(cur.action, sim.state === 'attack' ? 0.14 : 0.08, false);
       this.oneShot = { action, key: want.key, actionId: sim.actionId };
     }
 
@@ -416,7 +425,9 @@ export class FighterView {
     // While a finished one-shot fades out, top locomotion up so the total weight never
     // drops below 1 (anything less blends in the bind pose: arms flick up).
     let fading = 0;
-    if (!this.oneShot) for (const a of this.oneShotActions.values()) if (a.isRunning()) fading += a.getEffectiveWeight();
+    // (One-shots are posed by time with timeScale 0, so "running" is never true: ask the mixer
+    // whether each is still active and how much weight its fade has left.)
+    if (!this.oneShot) for (const a of this.oneShotActions.values()) if (a.isScheduled() && a.enabled) fading += a.getEffectiveWeight();
     const scale = !this.oneShot && locoSum > 1e-3 && locoSum + fading < 1 ? (1 - fading) / locoSum : 1;
     for (const key of LOCO_KEYS) this.loco[key].setEffectiveWeight(this.locoWeights[key] * scale);
   }
@@ -482,6 +493,11 @@ export class FighterView {
    * two-handed attacks (the source clips hold a long shaft, so the left hand is reached to the grip).
    */
   offhandTarget(sim) {
+    // An attack's swing places the off hand itself.
+    return this.offhandBase(sim) * (1 - this.stance.attackWeight);
+  }
+
+  offhandBase(sim) {
     const ud = this.weapon.userData;
     if (ud.offhandPose === 'behind') {
       // Fencer: hand behind the back while standing, stepping, guarding and attacking; free for
@@ -536,6 +552,7 @@ export class FighterView {
       }
       for (let i = 0; i < 3; i++) solveTwoBone(A.upper, A.lower, A.wrist, leftTarget(), this.offhandWeight);
     }
+    this.stance.finish();
     // Rolls, falls and lying down can push armour into the ground: lift the body just enough.
     const low = this.armour.lowest();
     if (low < 0) {
@@ -543,6 +560,17 @@ export class FighterView {
       this.root.updateMatrixWorld(true);
     }
     this.armour.update(dt);
+  }
+
+  /** Advance the animation: the mixer's pose with the adult proportions, before any post-pass. */
+  runMixer(dt) {
+    for (const p of this.posed) p.bone.quaternion.copy(p.q);
+    // Undo last frame's proportions first (same reason: re-applying on top of an unwritten bone
+    // would compound every frame).
+    undoSkeleton(this.proportions);
+    this.mixer.update(dt);
+    applySkeleton(this.proportions);
+    for (const p of this.posed) p.q.copy(p.bone.quaternion);
   }
 
   /** Hold one clip at `time` seconds, outside of gameplay (pose previews and visual tests). */
@@ -557,9 +585,7 @@ export class FighterView {
     a.play();
     a.time = Math.min(Math.max(time, 0), a.getClip().duration * 0.999);
     this.oneShot = { action: a, key: clipName, actionId: -1 };
-    undoSkeleton(this.proportions);
-    this.mixer.update(0);
-    applySkeleton(this.proportions);
+    this.runMixer(0);
     const ud = this.weapon.userData;
     const grip = ud.offhandPose === 'behind'
       ? (/Melee|Idle|Walking|Strafe|Block/.test(clipName) ? 1 : 0)

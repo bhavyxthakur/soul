@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { damp } from '../core/math.js';
+import { WEAPONS } from '../sim/weapons.js';
+import { swingFor, swingPose } from './swings.js';
 
 // Weapon stances: how each knight carries its blade while it walks, runs, guards and jumps. The
 // rig's clips are generic (one walk, one run, one block), so the style is laid over them after
 // the mixer: the torso leans or turns, the sword arm is reached by IK to a grip position with the
 // blade at a set angle, and the off hand goes to the grip, a rest position or stays with the clip.
-// Legs, attacks, rolls and hit reactions are untouched (the layer fades out under one-shots).
+// Legs, rolls and hit reactions are untouched (the stance fades out under one-shots); attacks are
+// choreographed in swings.js and laid on by the same layer.
 //
 // Poses are authored in metres in the knight's own frame (model space: +Z forward, +X the knight's
 // left, Y up from the floor). They follow the chest's bob (crouch, run cycle) and the stance's own
@@ -67,6 +70,9 @@ export const STANCES = {
   },
 };
 
+// The pose each weapon settles back into after an attack (none: the clip's own idle).
+const REST = { katana: 'low', rapier: 'garde' };
+
 /** Which pose(s) apply now, as weights (summing to at most 1). */
 function poseWeights(weaponId, sim, view, out) {
   for (const k of Object.keys(out)) delete out[k];
@@ -94,16 +100,37 @@ function poseWeights(weaponId, sim, view, out) {
 }
 
 const _w = {};
-const _pos = v(0, 0, 0);
+const _p = v(0, 0, 0);
 const _p2 = v(0, 0, 0);
 const _p3 = v(0, 0, 0);
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _q3 = new THREE.Quaternion();
+const _mq = new THREE.Quaternion();
 const _ax = v(0, 0, 0);
 const _e = new THREE.Euler();
-const UP = v(0, 1, 0);
+const LEFT_POLE = v(0.236 + 0.5, 1.45 - 0.5, -0.1); // two-handed grips: left elbow out and down
 
+/** A blade pose in model space (model units): grip, orientation, elbow. */
+const newPose = () => ({ g: v(0, 0, 0), q: new THREE.Quaternion(), p: v(0, 0, 0) });
+function blendPose(out, a, b, t) {
+  out.g.lerpVectors(a.g, b.g, t);
+  out.q.slerpQuaternions(a.q, b.q, t);
+  out.p.lerpVectors(a.p, b.p, t);
+  return out;
+}
+const copyPose = (out, a) => blendPose(out, a, a, 0);
+const _live = newPose();
+const _blend = newPose();
+
+const smoother = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (x * 6 - 15) + 10));
+
+/**
+ * Lays the weapon's stance (stances above) and attack choreography (swings.js) over the animated
+ * pose: IK for the sword arm and off hand, a lean and turn for the torso. Whenever what drives
+ * the pose changes — into an attack, the next attack of a combo, out of recovery into the stance
+ * or a roll, a hit — every posed bone blends from where it was on screen, so nothing pops.
+ */
 export class StanceLayer {
   /**
    * @param view   the FighterView (bones, rest pose, U)
@@ -123,6 +150,17 @@ export class StanceLayer {
     this.spineRest = v(0, 0, 0).setFromMatrixPosition(view.rest.get('spine').matrix);
     this.weights = {};   // pose → smoothed weight
     this.compiled = new Map();
+    this.sw = { g: v(0, 0, 0), q: new THREE.Quaternion(), p: v(0, 0, 0), lean: 0, twist: 0, l2: 0, u: 0 };
+    // Every bone this layer or the off-hand grip poses: blended as a set on a change of driver.
+    this.bones = [this.spine, this.chest, this.head, this.R.upper, this.R.lower, this.R.wrist, this.L.upper, this.L.lower, this.L.wrist];
+    this.last = null;       // their rotations on screen last frame
+    this.src = 'free';      // what drives the pose: 'free' (clip + stance) or one attack
+    this.trans = null;      // { from, t, dur }: blending from the old driver's last pose
+    this.swing = null;
+    this.attackWeight = 0;
+    this.neutralWeight = 0;
+    this.neutral = new Map();
+    this.time = 0;
   }
 
   /** Pose in model space (positions in model units, weapon orientation as a quaternion). */
@@ -150,8 +188,11 @@ export class StanceLayer {
     return c;
   }
 
-  /** Blend weights toward the current situation (call every frame before apply). */
-  update(dt, sim, weaponId) {
+  /**
+   * Blend weights toward the current situation and pick the driver (call every frame before
+   * apply). `t` is the sim tick to show (fractional, frozen in hitstop and while charging).
+   */
+  update(dt, sim, weaponId, t = sim.stateTick) {
     const want = poseWeights(weaponId, sim, this.view, _w);
     const W = this.weights;
     for (const k of Object.keys(W)) want[k] ??= 0; // poses no longer wanted fade out
@@ -163,83 +204,221 @@ export class StanceLayer {
       if (W[name] < 1e-3 && target === 0) delete W[name];
     }
     this.weaponId = weaponId;
+    this.sim = sim;
+    this.tick = t;
+    this.time += dt;
+
+    this.swing = sim.state === 'attack' ? swingFor(weaponId, sim.action.name) : null;
+    // Driver: an attack, or the clip that is playing (a jump, roll, hit — or locomotion).
+    const clip = this.view.oneShot;
+    const src = this.swing ? `attack${sim.actionId}` : clip ? `clip:${clip.key}:${clip.actionId}` : 'free';
+    // Out of an attack straight into the stance (the change of driver blends it in).
+    if (src === 'free' && this.src.startsWith('attack') && !clip) {
+      for (const n of Object.keys(W)) delete W[n];
+      Object.assign(W, want);
+    }
+    if (src !== this.src) {
+      this.src = src;
+      let dur;
+      if (this.swing) {
+        // Into an attack: arrive at the first key (the wind-up) from wherever the blade was.
+        const first = this.swing.keys[0].u * sim.action.def.startup;
+        dur = Math.min(0.3, Math.max(0.07, first / 60));
+      } else dur = sim.state === 'stagger' || sim.state === 'dead' || clip ? 0.1 : 0.26;
+      this.trans = this.last
+        ? { from: this.last.map((q) => q.clone()), pose: copyPose(newPose(), this.lastPose), grip: this.lastGrip, t: 0, dur }
+        : null;
+    } else if (this.trans) this.trans.t += dt;
+    this.neutralWeight += ((this.swing ? 0.6 : 0) - this.neutralWeight) * damp(14, dt);
   }
 
-  /** Lay the stance over the animated pose (after the mixer, before the off-hand grip IK). */
+  /** Lay stance and swing over the animated pose (after the mixer, before the off-hand grip IK). */
   apply() {
-    const S = STANCES[this.weaponId];
-    if (!S) return;
-    const list = Object.entries(this.weights).filter(([n, w]) => w > 1e-3 && S[n]);
-    if (!list.length) return;
+    const sim = this.sim;
+    if (!sim) return;
+    const model = this.model;
+    const U = this.view.U;
+    const S = STANCES[this.weaponId] ?? {};
+    // The chest's bob (crouches, run cycle) carries every pose.
+    const bob = model.worldToLocal(this.chest.getWorldPosition(v(0, 0, 0))).sub(this.chestRest);
+    const toWorld = (p) => model.localToWorld(p.clone());
+    model.getWorldQuaternion(_mq);
+
+    // Stance: the poses' weighted average (orientations by successive slerp). During an attack
+    // the stance gives way to the swing, which hands back to the weapon's rest stance (if any).
+    const rest = this.swing ? REST[this.weaponId] : null;
+    const weights = this.swing ? (rest ? { [rest]: 1 } : {}) : this.weights;
+    const list = Object.entries(weights).filter(([n, w]) => w > 1e-3 && S[n]);
     let total = 0;
     for (const [, w] of list) total += w;
     const W = Math.min(1, total);
-    // Blend the poses (weighted average; orientations by successive slerp).
     let lean = 0;
     let twist = 0;
     let headPitch = 0;
-    const grip = _pos.set(0, 0, 0);
-    const pole = _p2.set(0, 0, 0);
-    const quat = _q.identity();
-    let acc = 0;
+    let stance = null;
     let left = null;
     let leftW = 0;
-    for (const [name, w] of list) {
-      const c = this.compile(this.weaponId, name);
-      const f = w / total;
-      lean += c.lean * w;
-      twist += c.twist * w;
-      headPitch += c.headPitch * w;
-      grip.addScaledVector(c.grip, f);
-      pole.addScaledVector(c.pole, f);
-      acc += w;
-      quat.slerp(c.quat, acc > 0 ? w / acc : 1);
-      if (c.left && w > leftW) {
-        left = c.left;
-        leftW = w;
+    if (total > 1e-3) {
+      const grip = _p.set(0, 0, 0);
+      const pole = _p2.set(0, 0, 0);
+      const quat = _q.identity();
+      let acc = 0;
+      let stanceLeft = null;
+      for (const [name, w] of list) {
+        const c = this.compile(this.weaponId, name);
+        const f = w / total;
+        lean += c.lean * w;
+        twist += c.twist * w;
+        headPitch += c.headPitch * w;
+        grip.addScaledVector(c.grip, f);
+        pole.addScaledVector(c.pole, f);
+        acc += w;
+        quat.slerp(c.quat, acc > 0 ? w / acc : 1);
+        if (c.left && w > leftW) {
+          stanceLeft = c.left;
+          leftW = w;
+        }
+      }
+      // Stance frame: model space shifted by the bob, turned by the lean and twist about the
+      // base of the spine.
+      const pivot = this.spineRest.clone().add(bob);
+      const R = new THREE.Quaternion().setFromEuler(_e.set(lean, twist, 0, 'YXZ'));
+      const frame = (p) => p.clone().add(bob).sub(pivot).applyQuaternion(R).add(pivot);
+      stance = { g: toWorld(frame(grip)), p: toWorld(frame(pole)), q: _mq.clone().multiply(R).multiply(quat) };
+      if (stanceLeft) {
+        left = stanceLeft.grip !== undefined ? stanceLeft : { wrist: toWorld(frame(stanceLeft.wrist)), pole: toWorld(frame(stanceLeft.pole)) };
+        leftW = Math.min(1, leftW);
       }
     }
 
-    // Frame: model space, shifted by the chest's bob, turned by the stance's lean and twist about
-    // the base of the spine.
-    const model = this.model;
-    const bob = model.worldToLocal(this.chest.getWorldPosition(v(0, 0, 0))).sub(this.chestRest);
-    const pivot = this.spineRest.clone().add(bob);
-    const R = new THREE.Quaternion().setFromEuler(_e.set(lean, twist, 0, 'YXZ'));
-    const toWorld = (p) => model.localToWorld(p.clone().add(bob).sub(pivot).applyQuaternion(R).add(pivot));
-
-    // Torso: pitch forward about the knight's own left-right axis, turn about vertical, and keep
-    // the head looking ahead.
-    if (lean || twist || headPitch) {
-      model.getWorldQuaternion(_q2);
-      const side = _ax.set(1, 0, 0).applyQuaternion(_q2);
-      const turn = new THREE.Quaternion();
-      if (lean) {
-        rotateWorld(this.spine, turn.setFromAxisAngle(side, lean * 0.45));
-        rotateWorld(this.chest, turn.setFromAxisAngle(side, lean * 0.55));
-      }
-      if (twist) rotateWorld(this.chest, turn.setFromAxisAngle(UP, twist));
-      if (headPitch) rotateWorld(this.head, turn.setFromAxisAngle(side, headPitch));
-      if (twist) rotateWorld(this.head, turn.setFromAxisAngle(UP, -twist * 0.8));
+    // Swing: over everything, handing back at the end of recovery.
+    let a = 0;
+    const sw = this.sw;
+    if (this.swing) {
+      const act = sim.action;
+      const def = act.def;
+      const charge = def.charge && act.charge > 0 && !act.chargeDone ? act.charge / def.charge.maxTicks : 0;
+      swingPose(this.swing, def, this.tick, charge, this.time, sw);
+      sw.g.multiplyScalar(U).add(bob);
+      sw.p.multiplyScalar(U).add(bob);
+      a = sw.u < 2.5 ? 1 : 1 - smoother((sw.u - 2.5) / 0.5);
     }
+    this.attackWeight = a;
+    this.active = W > 1e-3 || a > 0;
+    // Where the off hand holds the grip now (for keeping two hands together through a blend).
+    this.gripNow = a > 0.5 && this.swing.left?.grip !== undefined ? this.swing.left.grip : left?.grip !== undefined && leftW > 0.5 ? left.grip : null;
+    if (!this.active) return;
 
-    // Sword arm: blade orientation, then reach so the grip lands on the target.
-    const gripW = toWorld(grip);
-    const poleW = toWorld(pole);
-    model.getWorldQuaternion(_q2);
-    const weaponQ = _q2.multiply(R).multiply(quat).clone(); // desired world orientation of the weapon
-    this.reachWeapon(weaponQ, gripW, poleW, W);
+    // Torso. During attacks the clip's own chest swing is mostly taken out, so the turn follows
+    // the blade and not whichever swing the clip was made for.
+    if (this.neutralWeight > 0.01) {
+      const n = this.neutralFor(this.weaponId);
+      if (n.spine) this.spine.quaternion.slerp(n.spine, this.neutralWeight);
+      if (n.chest) this.chest.quaternion.slerp(n.chest, this.neutralWeight);
+      this.spine.updateMatrixWorld(true);
+    }
+    lean = lean * (1 - a) + sw.lean * a;
+    twist = twist * (1 - a) + sw.twist * a;
+    headPitch *= 1 - a;
+    const side = _ax.set(1, 0, 0).applyQuaternion(_mq);
+    const up = v(0, 1, 0).applyQuaternion(_mq);
+    const turn = new THREE.Quaternion();
+    if (lean) {
+      rotateWorld(this.spine, turn.setFromAxisAngle(side, lean * 0.45));
+      rotateWorld(this.chest, turn.setFromAxisAngle(side, lean * 0.55));
+    }
+    if (twist) {
+      rotateWorld(this.spine, turn.setFromAxisAngle(up, twist * 0.35));
+      rotateWorld(this.chest, turn.setFromAxisAngle(up, twist * 0.65));
+    }
+    if (headPitch) rotateWorld(this.head, turn.setFromAxisAngle(side, headPitch));
+    if (twist) rotateWorld(this.head, turn.setFromAxisAngle(up, -twist * 0.8));
+    if (a > 0 && sw.lean > 0) rotateWorld(this.head, turn.setFromAxisAngle(side, -sw.lean * 0.6 * a)); // eyes on the target
 
-    // Off hand.
-    if (left && leftW > 1e-3) {
-      const lw = Math.min(1, leftW);
-      if (left.grip !== undefined) this.leftToGrip(left.grip, lw);
+    // Sword arm: the stance over the clip, the swing over that.
+    if (stance) this.reachWeapon(stance.q, stance.g, stance.p, W);
+    if (a > 0) this.reachWeapon(_mq.clone().multiply(sw.q), toWorld(sw.g), toWorld(sw.p), a);
+
+    // Off hand: the stance's, then the swing's over it.
+    if (left && leftW > 1e-3) this.placeLeft(left, leftW);
+    if (a > 0) {
+      const resolve = (L) => {
+        if (!L || L === 'behind' || L.grip !== undefined) return L;
+        return { wrist: toWorld(_p3.fromArray(L.wrist).multiplyScalar(U).add(bob)), pole: toWorld(_p3.fromArray(L.pole).multiplyScalar(U).add(bob)) };
+      };
+      const L1 = resolve(this.swing.left);
+      if (L1) this.placeLeft(L1, a);
+      const L2 = resolve(this.swing.left2);
+      if (L2 && sw.l2 > 1e-3) this.placeLeft(L2, a * sw.l2);
+    }
+  }
+
+  /**
+   * After the off-hand grip logic: blend from the old driver's pose and remember this one. The
+   * torso and off arm blend bone by bone; the sword arm blends the blade itself (grip position
+   * and orientation) and is solved again, so the blade takes the direct way and never whips
+   * round through some other angle on its way.
+   */
+  finish() {
+    const B = this.bones;
+    const view = this.view;
+    const ud = view.weapon.userData;
+    let grip = this.active ? this.gripNow : null;
+    if (grip === null && ud.offhand && ud.offhandPose !== 'behind' && view.offhandWeight > 0.5) grip = -ud.offhand.position.y;
+    if (this.trans) {
+      const T = this.trans;
+      const e = smoother(T.t / T.dur);
+      if (e >= 1) this.trans = null;
       else {
-        const t = toWorld(left.wrist);
-        const p = toWorld(left.pole);
-        this.solve(this.L.upper, this.L.lower, this.L.wrist, t, lw, p);
+        const live = this.measure(_live);
+        for (const i of [0, 1, 2, 6, 7, 8]) B[i].quaternion.slerpQuaternions(T.from[i], B[i].quaternion.clone(), e);
+        this.spine.updateMatrixWorld(true);
+        const P = blendPose(_blend, T.pose, live, e);
+        const model = this.model;
+        model.getWorldQuaternion(_mq);
+        this.reachWeapon(_mq.clone().multiply(P.q), model.localToWorld(P.g.clone()), model.localToWorld(P.p.clone()), 1);
+        if (grip !== null) this.leftToGrip(grip, T.grip !== null ? 1 : e);
       }
     }
+    this.last ??= B.map(() => new THREE.Quaternion());
+    for (let i = 0; i < B.length; i++) this.last[i].copy(B[i].quaternion);
+    this.lastPose = this.measure(this.lastPose ?? newPose());
+    this.lastGrip = grip;
+  }
+
+  /** The blade's pose as it is now: grip and elbow positions, orientation (model space). */
+  measure(pose) {
+    const model = this.model;
+    const weapon = this.view.weapon;
+    model.worldToLocal(weapon.getWorldPosition(pose.g));
+    model.getWorldQuaternion(_q2);
+    weapon.getWorldQuaternion(_q3);
+    pose.q.copy(_q2.invert().multiply(_q3));
+    model.worldToLocal(this.R.lower.getWorldPosition(pose.p)); // the elbow serves as its own pole
+    return pose;
+  }
+
+  /** Spine and chest rotations of the weapon's idle clip (first frame). */
+  neutralFor(weaponId) {
+    let n = this.neutral.get(weaponId);
+    if (n) return n;
+    const clip = this.view.clip(WEAPONS[weaponId].idleClip);
+    const quat = (name) => {
+      const tr = clip.tracks.find((t) => t.name === `${name}.quaternion`);
+      return tr ? new THREE.Quaternion().fromArray(tr.values, 0) : null;
+    };
+    n = { spine: quat(this.spine.name), chest: quat(this.chest.name) };
+    this.neutral.set(weaponId, n);
+    return n;
+  }
+
+  placeLeft(L, w) {
+    const A = this.L;
+    if (L === 'behind') {
+      const H = this.view.behindBack;
+      this.solve(A.upper, A.lower, A.wrist, H.bone.localToWorld(_p.copy(H.wrist)), w, H.bone.localToWorld(_p2.copy(H.pole)));
+    } else if (L.grip !== undefined) this.leftToGrip(L.grip, w);
+    else this.solve(A.upper, A.lower, A.wrist, L.wrist, w, L.pole);
   }
 
   /** Point the held weapon at world orientation q with its grip at g (blended by w). */
@@ -278,6 +457,7 @@ export class StanceLayer {
   leftToGrip(d, w) {
     const { upper, lower, wrist, slot } = this.L;
     const weapon = this.view.weapon; // built in metres, world scale 1
+    const pole = this.model.localToWorld(LEFT_POLE.clone().multiplyScalar(this.view.U));
     for (let i = 0; i < 3; i++) {
       // Grip point in world: the weapon's origin moved d metres down its own axis.
       weapon.getWorldPosition(_p2);
@@ -285,7 +465,7 @@ export class StanceLayer {
       const point = _p2.clone().addScaledVector(v(0, 1, 0).applyQuaternion(_q2), -d);
       slot.getWorldPosition(_p3);
       const t = wrist.getWorldPosition(v(0, 0, 0)).sub(_p3).add(point);
-      this.solve(upper, lower, wrist, t, w);
+      this.solve(upper, lower, wrist, t, w, this.swing || this.trans ? pole : null);
     }
   }
 }
