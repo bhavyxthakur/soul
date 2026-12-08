@@ -8,7 +8,8 @@ import { surfaceSet, surfaceMaterial, cloudTexture, bloodTexture } from './textu
 // Builds the visual arena from the shared layout: a ruined gothic courtyard under a cold moon.
 // Weathered flagstone rings stained with old blood, a crumbling curtain wall, clustered columns
 // joined by pointed arches, iron braziers, guttering candles and tattered banners. Beyond the
-// walls: dead trees, graves and a cathedral skyline sinking into fog under heavy cloud.
+// walls: the order's barrow field — graves and oath-swords planted in the earth — watched over
+// by colossal stone knights, then dead trees and a cathedral skyline sinking into fog.
 // Purely visual: collision comes from js/sim/arenaLayout.js, and every solid thing here sits
 // where the layout says it is.
 
@@ -104,21 +105,21 @@ export function createArena(scene, renderer, layout) {
 
   // ── Lighting ────────────────────────────────────────────────────────────
   const moon = new THREE.DirectionalLight(0xb4c2e6, 2.5);
-  moon.position.copy(moonDir).multiplyScalar(30);
+  moon.position.copy(moonDir).multiplyScalar(40);
   moon.castShadow = G.shadows;
   moon.shadow.mapSize.set(G.shadowMapSize, G.shadowMapSize);
   const sc = moon.shadow.camera;
-  sc.left = sc.bottom = -21;
-  sc.right = sc.top = 21;
+  sc.left = sc.bottom = -28;
+  sc.right = sc.top = 28;
   sc.near = 1;
-  sc.far = 70;
+  sc.far = 95;
   moon.shadow.bias = -0.0004;
   moon.shadow.normalBias = 0.035;
   group.add(moon);
   group.add(new THREE.HemisphereLight(0x56607e, 0x1a1514, 1.4));
   // Cold back light so armour silhouettes separate from the dark walls.
   const rim = new THREE.DirectionalLight(0x8c9ccc, 1.1);
-  rim.position.set(16, 8, 12);
+  rim.position.set(22, 10, 16);
   group.add(rim);
 
   // ── Courtyard floor: concentric flagstone rings around a brass seal ─────
@@ -160,7 +161,7 @@ export function createArena(scene, renderer, layout) {
       const offset = rand() * span;
       const items = [];
       for (let i = 0; i < n; i++) {
-        if (r0 > 9 && rand() < 0.035) continue; // a few stones missing near the edge
+        if (r0 > 14 && rand() < 0.035) continue; // a few stones missing near the edge
         items.push({
           x: 0, y: (rand() - 0.5) * 0.03, z: 0,
           ry: offset + i * span,
@@ -173,9 +174,9 @@ export function createArena(scene, renderer, layout) {
 
     // Old blood soaked into the stones.
     const bloodTex = bloodTexture(17);
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 22; i++) {
       const a = rand() * Math.PI * 2;
-      const r = 2 + rand() * 12;
+      const r = 2 + rand() * 18;
       const s = 0.8 + rand() * 1.6;
       const stain = new THREE.Mesh(
         new THREE.PlaneGeometry(s, s),
@@ -192,9 +193,9 @@ export function createArena(scene, renderer, layout) {
 
     // Dead grass and weeds in the cracks near the walls.
     const tufts = [];
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 230; i++) {
       const a = rand() * Math.PI * 2;
-      const r = 9 + Math.sqrt(rand()) * (plazaR - 9.3);
+      const r = 14 + Math.sqrt(rand()) * (plazaR - 14.3);
       for (let k = 0; k < 4; k++) {
         tufts.push({
           x: Math.sin(a) * r + (rand() - 0.5) * 0.18, y: 0.06, z: Math.cos(a) * r + (rand() - 0.5) * 0.18,
@@ -213,7 +214,7 @@ export function createArena(scene, renderer, layout) {
 
   // ── Curtain wall: weathered blocks, crenellations, breaches ─────────────
   {
-    const WALL_SEGMENTS = 30;
+    const WALL_SEGMENTS = 42;
     const segWidth = ((2 * Math.PI * layout.wallRadius) / WALL_SEGMENTS) * 1.04;
     const T = layout.wallThickness;
     const ROW = 0.78;
@@ -276,7 +277,7 @@ export function createArena(scene, renderer, layout) {
     group.add(instanced(box, wallMat, blocks));
     group.add(instanced(box, wallMat, merlons));
 
-    for (let i = 1; i < WALL_SEGMENTS; i += 5) {
+    for (let i = 1; i < WALL_SEGMENTS; i += 6) {
       const angle = (i / WALL_SEGMENTS) * Math.PI * 2;
       const banner = createBanner(rand);
       const r = layout.wallRadius - T / 2 - 0.06;
@@ -377,10 +378,10 @@ export function createArena(scene, renderer, layout) {
   // ── Ground mist ─────────────────────────────────────────────────────────
   const mistTex = radialTexture([[0, 'rgba(150,158,175,0.5)'], [0.5, 'rgba(120,128,145,0.16)'], [1, 'rgba(100,108,125,0)']]);
   const mists = [];
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 40; i++) {
     const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistTex, transparent: true, depthWrite: false, opacity: 0.1 + rand() * 0.1, color: 0x9aa2b8 }));
     const a = rand() * Math.PI * 2;
-    const r = 3 + rand() * 18;
+    const r = 3 + rand() * 25;
     m.position.set(Math.sin(a) * r, 0.35 + rand() * 0.6, Math.cos(a) * r);
     m.scale.set(10 + rand() * 6, 2.2 + rand() * 1.5, 1);
     m.userData = { a, r, speed: 0.01 + rand() * 0.02 };
@@ -642,6 +643,76 @@ function deadTreeGeometry(seed) {
   return merged;
 }
 
+/**
+ * A knight statue on its plinth (about 2.3 units tall; scaled up in place): closed helm, broad
+ * pauldrons, a cloak down the back, both gauntlets folded on the pommel of a sword whose point
+ * rests on the plinth. Faces +Z. One merged geometry.
+ */
+function knightStatueGeometry() {
+  const parts = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  const add = (g, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0) => {
+    g = g.index ? g.toNonIndexed() : g;
+    g.scale(sx, sy, sz);
+    if (rx) g.rotateX(rx);
+    g.translate(x, y, z);
+    parts.push(g);
+  };
+  const limb = (a, b, r0, r1) => {
+    const A = new THREE.Vector3(...a);
+    const B = new THREE.Vector3(...b);
+    const d = B.clone().sub(A);
+    const g = new THREE.CylinderGeometry(r1, r0, d.length(), 14).toNonIndexed();
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize()));
+    const m = A.add(B).multiplyScalar(0.5);
+    g.translate(m.x, m.y, m.z);
+    parts.push(g);
+  };
+  // Plinth: stepped base.
+  add(new THREE.BoxGeometry(1.5, 0.3, 1.2), 0, 0.15);
+  add(new THREE.BoxGeometry(1.3, 0.22, 1.0), 0, 0.41);
+  // Sabatons and greaves, cuisses.
+  for (const sx of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.15, 0.08, 0.26), sx * 0.15, 0.56, 0.04);
+    limb([sx * 0.15, 0.56, 0], [sx * 0.14, 0.98, 0], 0.075, 0.09);
+    add(new THREE.SphereGeometry(0.085, 8, 6), sx * 0.14, 0.99, 0.03); // poleyn
+    limb([sx * 0.14, 1.0, 0], [sx * 0.13, 1.34, 0], 0.095, 0.12);
+  }
+  // Fauld / tassets: a flared skirt of plate.
+  add(new THREE.CylinderGeometry(0.24, 0.31, 0.3, 16), 0, 1.3, 0, 1, 1, 0.72);
+  // Breastplate (wide at the chest, narrow at the waist) and a ridge down its centre.
+  add(new THREE.CylinderGeometry(0.31, 0.22, 0.52, 16), 0, 1.68, 0, 1, 1, 0.66);
+  add(new THREE.BoxGeometry(0.04, 0.42, 0.06), 0, 1.68, 0.19, 1, 1, 1, -0.12);
+  add(new THREE.CylinderGeometry(0.13, 0.17, 0.08, 10), 0, 1.95, 0, 1, 1, 0.9); // gorget
+  // Pauldrons, layered.
+  for (const sx of [-1, 1]) {
+    add(new THREE.SphereGeometry(0.17, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), sx * 0.33, 1.84, 0, 1.05, 0.9, 1.1);
+    add(new THREE.SphereGeometry(0.16, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.45), sx * 0.35, 1.74, 0, 1.05, 0.9, 1.1);
+    // Arms: elbows out, both gauntlets resting on the pommel at chest height.
+    limb([sx * 0.35, 1.76, 0], [sx * 0.37, 1.47, 0.08], 0.08, 0.085);
+    add(new THREE.SphereGeometry(0.078, 10, 8), sx * 0.37, 1.47, 0.08); // couter
+    limb([sx * 0.37, 1.47, 0.08], [sx * 0.08, 1.56, 0.32], 0.088, 0.07);
+    add(new THREE.SphereGeometry(0.08, 10, 8), sx * 0.075, 1.57, 0.33, 1, 0.8, 1.15); // gauntlet
+  }
+  // Greatsword: pommel between the hands, crossguard below, blade point sunk into the plinth.
+  add(new THREE.SphereGeometry(0.06, 10, 8), 0, 1.66, 0.33);
+  add(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 8), 0, 1.5, 0.33);
+  add(new THREE.BoxGeometry(0.62, 0.06, 0.08), 0, 1.38, 0.33);
+  for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.04, 8, 6), sx * 0.32, 1.38, 0.33);
+  add(new THREE.BoxGeometry(0.15, 0.78, 0.04), 0, 0.96, 0.33);
+  add(new THREE.BoxGeometry(0.03, 0.74, 0.055), 0, 0.97, 0.33); // fuller ridge
+  // Closed great helm with a raised crest and a visor ridge.
+  add(new THREE.CylinderGeometry(0.115, 0.12, 0.2, 16), 0, 2.08, 0);
+  add(new THREE.SphereGeometry(0.118, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0, 2.18, 0);
+  add(new THREE.BoxGeometry(0.025, 0.12, 0.2), 0, 2.27, 0);
+  add(new THREE.BoxGeometry(0.03, 0.18, 0.05), 0, 2.08, 0.11);
+  add(new THREE.BoxGeometry(0.22, 0.02, 0.05), 0, 2.11, 0.1); // eye slit brow
+  // Cloak: a flared half-cone hanging from the shoulders down the back to the plinth.
+  add(new THREE.CylinderGeometry(0.3, 0.46, 1.42, 16, 1, false, Math.PI / 2, Math.PI), 0, 1.23, -0.04, 1, 1, 0.62);
+  // Normals come from each part (flat across box faces, smooth round the curved plate).
+  return mergeGeometries(parts);
+}
+
 function createOutskirts(group, rand, layout, terrainY, stone) {
   // Dead trees.
   const barkMat = std(P.bark, { roughness: 1 });
@@ -652,11 +723,13 @@ function createOutskirts(group, rand, layout, terrainY, stone) {
     const x = Math.sin(a) * r;
     const z = Math.cos(a) * r;
     const s = 1.2 + rand() * 1.3;
+    if (Math.abs(r - (layout.wallRadius + 13)) < 4) continue; // keep the statues' ring clear
     pick(rand, variants).items.push({ x, y: terrainY(x, z), z, ry: rand() * 6.28, rx: (rand() - 0.5) * 0.15, sx: s, sy: s * (0.9 + rand() * 0.4), sz: s, color: jitter(rand, 0xffffff, 0.15) });
   }
   for (const v of variants) group.add(instanced(v.geo, barkMat, v.items));
 
-  // Graves: rounded headstones and plain crosses, leaning with age.
+  // Barrow field of the fallen order: rounded headstones, and each knight's sword driven into
+  // the earth over the grave, leaning with age.
   const graveMat = surfaceMaterial(stone, [0.5, 0.5]);
   const headstone = (() => {
     const s = new THREE.Shape();
@@ -669,25 +742,49 @@ function createOutskirts(group, rand, layout, terrainY, stone) {
     g.translate(0, 0, -0.06);
     return g;
   })();
-  const cross = mergeGeometries([
-    new THREE.BoxGeometry(0.14, 1.3, 0.12).translate(0, 0.65, 0),
-    new THREE.BoxGeometry(0.62, 0.13, 0.12).translate(0, 0.95, 0),
-  ]);
+  const plantedSword = mergeGeometries([
+    new THREE.BoxGeometry(0.07, 1.05, 0.016).translate(0, 0.3, 0), // blade (its tip buried)
+    new THREE.BoxGeometry(0.4, 0.045, 0.05).translate(0, 0.84, 0), // crossguard
+    new THREE.CylinderGeometry(0.02, 0.022, 0.24, 6).toNonIndexed().translate(0, 0.98, 0),
+    new THREE.IcosahedronGeometry(0.04, 0).translate(0, 1.12, 0), // pommel
+  ].map((g) => (g.index ? g.toNonIndexed() : g)));
   const stones = [];
-  const crosses = [];
-  for (let i = 0; i < 34; i++) {
+  const swords = [];
+  for (let i = 0; i < 70; i++) {
     const a = rand() * Math.PI * 2;
-    const r = layout.wallRadius + 2 + rand() * 9;
+    const r = layout.wallRadius + 2 + rand() * 12;
     const x = Math.sin(a) * r;
     const z = Math.cos(a) * r;
     const it = {
       x, y: terrainY(x, z) - 0.05, z, ry: a + (rand() - 0.5) * 0.5, rx: (rand() - 0.5) * 0.3, rz: (rand() - 0.5) * 0.35,
       sx: 0.8 + rand() * 0.5, sy: 0.8 + rand() * 0.6, sz: 1, color: jitter(rand, 0xd0ccc8, 0.15),
     };
-    (rand() < 0.4 ? crosses : stones).push(it);
+    if (rand() < 0.55) {
+      it.y += 0.05;
+      it.sx = it.sy = it.sz = 1.1 + rand() * 0.4;
+      it.color = jitter(rand, 0x8a8c94, 0.2);
+      swords.push(it);
+    } else stones.push(it);
   }
   group.add(instanced(headstone, graveMat, stones));
-  group.add(instanced(cross, graveMat, crosses));
+  group.add(instanced(plantedSword, std(0xffffff, { metalness: 0.75, roughness: 0.55 }), swords));
+
+  // Colossal stone knights keeping watch over the field, hands folded on their swords.
+  const CATHEDRAL_DIR = 2.3;
+  const statueGeo = knightStatueGeometry();
+  const statueMat = surfaceMaterial(stone, [0.6, 1.2], { color: 0xc4c6cc });
+  for (let k = 0; k < 5; k++) {
+    const angle = CATHEDRAL_DIR + Math.PI * (0.4 + 0.3 * k);
+    const dist = layout.wallRadius + 13;
+    const x = Math.sin(angle) * dist;
+    const z = Math.cos(angle) * dist;
+    const statue = new THREE.Mesh(statueGeo, statueMat);
+    statue.position.set(x, terrainY(x, z) - 0.2, z);
+    statue.rotation.y = Math.atan2(-x, -z); // facing the arena
+    statue.scale.setScalar(5.2);
+    statue.castShadow = statue.receiveShadow = true;
+    group.add(statue);
+  }
 
   // Boulders.
   const rocks = [];
@@ -723,7 +820,7 @@ function createOutskirts(group, rand, layout, terrainY, stone) {
       group.add(win);
     }
   };
-  const CATHEDRAL = 2.3; // direction (radians) of the cathedral from the arena
+  const CATHEDRAL = CATHEDRAL_DIR; // direction (radians) of the cathedral from the arena
   {
     const cd = 78;
     const cx = Math.sin(CATHEDRAL) * cd;

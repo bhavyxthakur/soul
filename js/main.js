@@ -299,7 +299,7 @@ const menu = new Menu({
 let orbit = 0;
 function updateMenuCamera(dt) {
   orbit += dt * 0.05;
-  camera.position.set(Math.sin(orbit) * 11, 3.2, Math.cos(orbit) * 11);
+  camera.position.set(Math.sin(orbit) * 15, 3.6, Math.cos(orbit) * 15);
   camera.lookAt(0, 1.6, 0);
 }
 

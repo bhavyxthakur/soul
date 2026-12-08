@@ -114,7 +114,7 @@ See [LICENSE](LICENSE). Third-party assets and libraries keep their own licenses
 - **Deterministic 60 Hz simulation** with GGPO-style rollback netcode
 - Plain JavaScript, HTML and CSS, with no framework and no build step
 
-The skeleton and animations come from the free CC0 **KayKit** Adventurers pack, and the knights' suit of plate is a free CC0 model from **Mint**, skinned onto that skeleton in code. Helmets, gauntlets, cloth, the arena, sky, textures and all three weapons are built in code. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
+The skeleton and animations come from the free CC0 **KayKit** Adventurers pack, and the knight is "AELDRIC // The Silver Oathblade" by **Atahan3D** (CC BY 4.0), skinned onto that skeleton in code. Gauntlets, cloth, the arena, sky, textures and all three weapons are built in code. See [CREDITS.md](CREDITS.md), or the **Credits** button in the top corner of the game's title screen.
 
 <details>
 <summary><b>Project structure</b></summary>

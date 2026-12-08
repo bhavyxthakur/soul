@@ -1,34 +1,47 @@
 import * as THREE from 'three';
 
-// A realistic full suit of plate (assets/models/KnightArmour.glb, a static CC0 mesh standing with
-// its arms at its sides) skinned onto the animated adult skeleton at load time:
+// A realistic armoured knight (assets/models/Aeldric.glb: "AELDRIC // The Silver Oathblade" by
+// Atahan3D, CC-BY 4.0, decimated; a static mesh standing with its arms at its sides and a sword in
+// its right hand) skinned onto the animated adult skeleton at load time:
 //  1. Bind pose: the skeleton's rest pose with the arms lowered to the suit's arm directions.
 //  2. Proportions: a smooth displacement field moves every joint of the suit onto the skeleton's
 //     joint (the suit has a long torso and short thighs; the skeleton has adult human proportions).
 //  3. Skin weights: by body region (arm / torso / leg, with tassets following the thighs part way)
 //     and by distance to each bone segment inside a limb, so joints bend smoothly.
-// The suit's open gauntlet fingers are cut away: the knights' fists are built in code round the grip.
+// The model's hands (and the sword fused into the right one) are cut away: the knights' fists are
+// built in code round the grip of whichever weapon they carry. The helmet rides the head bone.
 // Geometry is computed once per (skeleton, bulk) and shared; each knight gets its own skeleton.
 
 const sanitize = (n) => THREE.PropertyBinding.sanitizeNodeName(n);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-// Suit landmarks (the suit's own units, left side; the right side mirrors x). Measured from the mesh.
+// Model landmarks (the model's own units, left side = +X; the right side mirrors x). Measured from
+// horizontal slices of the mesh and orthographic front/side renders.
 const SUIT = {
-  floor: -0.957,
-  scale: 0.83,          // suit units → metres (collar at the base of the neck of a 1.85 m knight)
-  hipJoint: V(0.115, 0.02, 0.0),
-  knee: V(0.15, -0.31, 0.005),
-  ankle: V(0.172, -0.85, -0.065),
-  ball: V(0.205, -0.93, 0.09),
-  toeTip: V(0.21, -0.94, 0.21),
-  shoulder: V(0.235, 0.745, -0.045),
-  elbow: V(0.335, 0.42, -0.055),
-  wrist: V(0.365, 0.135, 0.045),
-  handEnd: V(0.37, 0.0, 0.1),
-  handCut: 0.115,       // below this (arm region) is the open hand: removed
-  waist: 0.36,          // the belt line above the tassets
-  torsoZ: { hips: 0.0, spine: 0.0, chest: -0.02, neck: -0.04 },
+  floor: -0.952,
+  scale: 0.95,          // model units → metres
+  hipJoint: V(0.1, 0.0, -0.04),
+  knee: V(0.18, -0.35, -0.07),
+  ankle: V(0.21, -0.82, -0.11),
+  ball: V(0.24, -0.9, 0.03),
+  toeTip: V(0.27, -0.94, 0.13),
+  shoulder: V(0.21, 0.56, -0.06),
+  elbow: V(0.29, 0.26, -0.105),
+  wrist: V(0.335, 0.03, -0.03),
+  handEnd: V(0.345, -0.12, 0.0),
+  neck: V(0, 0.7, -0.03),   // base of the helm: above it everything rides the head bone
+  crown: V(0, 0.951, -0.02),
+  handCut: 0.02,        // below this (arm region) is the hand: removed
+  waist: 0.22,          // the belt line
+  torsoZ: { hips: -0.03, spine: -0.03, chest: -0.04 },
+  // Arm vs torso: above `pauldronY` by an x boundary (`pauldronX`, narrowing toward the neck above
+  // `neckSlopeY`); below it by distance to the arm's axis (radii per segment). Faces bridging arm
+  // and torso below `bridgeY` are cut.
+  pauldronY: 0.5, pauldronX: 0.165, neckSlopeY: 0.6, bridgeY: 0.5,
+  armRadius: [0.085, 0.07, 0.09],
+  hipBlend: [0.02, -0.12],  // torso → leg blend (y)
+  // The sword fused into the right hand: blade axis from the guard to the point (right side, as is).
+  sword: { a: V(-0.335, -0.05, -0.02), b: V(-0.37, -0.96, 0.28), r: 0.055, belowY: -0.02 },
 };
 
 const smoothstep = (a, b, x) => {
@@ -78,6 +91,38 @@ function bindPose(rest) {
   return bind;
 }
 
+/**
+ * Remove small pieces left floating by the cuts (bits of the fingers where they touched the coat):
+ * connected components (vertices joined by position, across UV seams) under `minTris` triangles.
+ */
+function dropIslands(tris, P, minTris) {
+  const key = new Map();
+  const id = new Int32Array(P.count);
+  for (let i = 0; i < P.count; i++) {
+    const k = `${Math.round(P.getX(i) * 1e4)},${Math.round(P.getY(i) * 1e4)},${Math.round(P.getZ(i) * 1e4)}`;
+    if (!key.has(k)) key.set(k, key.size);
+    id[i] = key.get(k);
+  }
+  const parent = new Int32Array(key.size).map((_, i) => i);
+  const find = (x) => {
+    while (parent[x] !== x) x = parent[x] = parent[parent[x]];
+    return x;
+  };
+  for (let t = 0; t < tris.length; t += 3) {
+    const r = find(id[tris[t]]);
+    parent[find(id[tris[t + 1]])] = r;
+    parent[find(id[tris[t + 2]])] = find(r);
+  }
+  const size = new Map();
+  for (let t = 0; t < tris.length; t += 3) {
+    const r = find(id[tris[t]]);
+    size.set(r, (size.get(r) ?? 0) + 1);
+  }
+  const out = [];
+  for (let t = 0; t < tris.length; t += 3) if (size.get(find(id[tris[t]])) >= minTris) out.push(tris[t], tris[t + 1], tris[t + 2]);
+  return out;
+}
+
 const cache = new Map();
 
 /**
@@ -103,10 +148,12 @@ function suitGeometry(source, rest, U, bulk) {
     const t = (J(n).y - hipJ.y) / (shJ.y - hipJ.y);
     return SUIT.hipJoint.y + t * (SUIT.shoulder.y - SUIT.hipJoint.y);
   };
-  const torso = ['hips', 'spine', 'chest', 'head'].map((n) => ({ n, suit: V(0, torsoSuitY(n), SUIT.torsoZ[n === 'head' ? 'neck' : n]), tgt: J(n) }));
-  const top = { suit: torso[3].suit.clone().add(V(0, 0.2, 0)), tgt: J('head').add(V(0, 0.2 * k, 0)) };
+  const torso = ['hips', 'spine', 'chest'].map((n) => ({ n, suit: V(0, torsoSuitY(n), SUIT.torsoZ[n]), tgt: J(n) }));
+  torso.push({ n: 'head', suit: SUIT.neck.clone(), tgt: J('head') });
+  // The helm is rigid on the head bone: its crown keeps the model's own height above the neck.
+  const top = { suit: SUIT.crown.clone(), tgt: J('head').add(V(0, (SUIT.crown.y - SUIT.neck.y) * k, (SUIT.crown.z - SUIT.neck.z) * bulk * k)) };
   for (let i = 0; i < 3; i++) segs.push({ bone: torso[i].n, a: torso[i], b: torso[i + 1], chain: 'torso' });
-  segs.push({ bone: 'chest', a: torso[3], b: top, chain: 'torso', after: true }); // collar above the neck joint
+  segs.push({ bone: 'head', a: torso[3], b: top, chain: 'torso' });
   for (const [side, s] of [['l', 1], ['r', -1]]) {
     const m = (v) => V(v.x * s, v.y, v.z);
     const jp = (name, suit) => ({ suit: m(suit), tgt: J(`${name}${side}`) });
@@ -170,27 +217,30 @@ function suitGeometry(source, rest, U, bulk) {
     const ax = Math.abs(p.x);
     const side = p.x >= 0 ? 'l' : 'r';
     // Region weights.
-    // Arm vs torso: a sharp boundary (a soft one webs the armpit when the arm is raised). Below
-    // the armpit it follows the gap between arm and body; above, it runs diagonally up the inside
-    // of the pauldron to the neck, so the whole pauldron rides the arm and the cuirass stays put.
-    // Lower down, a vertex is arm when it lies within the arm's radius of the upper-arm / forearm
-    // axis (the arm hangs close to the body, so a plain x threshold cuts through the inner arm).
+    // Arm vs torso: a sharp boundary (a soft one webs the armpit when the arm is raised). Up at the
+    // shoulder it runs up the inside of the pauldron, narrowing toward the neck, so the whole
+    // pauldron rides the arm and the cuirass stays put; the helm is never arm. Lower down, a vertex
+    // is arm when it lies within the arm's radius of the upper-arm / forearm / hand axis (the arm
+    // hangs close to the body, so a plain x threshold would cut through the inner arm).
     let wArm;
-    if (p.y > 0.6) {
-      const b = p.y > 0.66 ? Math.max(0.11, 0.205 - (p.y - 0.66) * 0.48) : 0.205;
-      wArm = smoothstep(b - 0.012, b + 0.012, ax);
+    if (p.y > SUIT.neck.y) wArm = 0;
+    else if (p.y > SUIT.pauldronY) {
+      const bx = p.y > SUIT.neckSlopeY ? Math.max(0.11, SUIT.pauldronX - (p.y - SUIT.neckSlopeY) * 0.6) : SUIT.pauldronX;
+      wArm = smoothstep(bx - 0.012, bx + 0.012, ax);
     } else {
       _m.set(ax, p.y, p.z);
-      const inArm = project(_m, SUIT.shoulder, SUIT.elbow, pr).d < 0.08
-        || project(_m, SUIT.elbow, SUIT.wrist, pr).d < 0.088
-        || project(_m, SUIT.wrist, SUIT.handEnd, pr).d < 0.09
-        || ax > 0.3;
+      const [r0, r1, r2] = SUIT.armRadius;
+      const inArm = project(_m, SUIT.shoulder, SUIT.elbow, pr).d < r0
+        || project(_m, SUIT.elbow, SUIT.wrist, pr).d < r1
+        || project(_m, SUIT.wrist, SUIT.handEnd, pr).d < r2;
       wArm = inArm ? 1 : 0;
     }
+    const sw = SUIT.sword;
+    if (p.y < sw.belowY && project(p, sw.a, sw.b, pr).d < sw.r) removed[i] = 1;
     if (wArm > 0.5 && p.y < SUIT.handCut) removed[i] = 1;
     armOf[i] = wArm;
     srcY[i] = p.y;
-    const wLeg = (1 - wArm) * smoothstep(0.03, -0.1, p.y) * smoothstep(0.0, 0.06, ax);
+    const wLeg = (1 - wArm) * smoothstep(SUIT.hipBlend[0], SUIT.hipBlend[1], p.y) * smoothstep(0.0, 0.06, ax);
     const wTorso = Math.max(0, 1 - wArm - wLeg);
     const acc = [];
     if (wTorso > 0) chainW('torso', wTorso, acc);
@@ -235,10 +285,10 @@ function suitGeometry(source, rest, U, bulk) {
     // (where arm and body only touch while the arms hang) such faces are cut.
     const lo = Math.min(armOf[a], armOf[b], armOf[c]);
     const hi = Math.max(armOf[a], armOf[b], armOf[c]);
-    if (hi - lo > 0.5 && Math.max(srcY[a], srcY[b], srcY[c]) < 0.64) continue;
+    if (hi - lo > 0.5 && Math.max(srcY[a], srcY[b], srcY[c]) < SUIT.bridgeY) continue;
     keep.push(a, b, c);
   }
-  geometry.setIndex(keep);
+  geometry.setIndex(dropIslands(keep, P, 120));
   g0.dispose();
 
   // Probes (lowest point checks): the extremes of each bone's dominant vertices, in bind-local space.

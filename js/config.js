@@ -148,8 +148,8 @@ export const CONFIG = {
   },
 
   lockOn: {
-    range: 18,        // max distance to acquire a target
-    breakRange: 24,   // lock releases beyond this distance
+    range: 22,        // max distance to acquire a target
+    breakRange: 30,   // lock releases beyond this distance
     maxAngle: 1.25,   // radians from camera forward to acquire a target
   },
 
@@ -177,7 +177,7 @@ export const CONFIG = {
 
   character: {
     model: 'assets/models/Knight.glb',        // animated skeleton (its own meshes are hidden)
-    armour: 'assets/models/KnightArmour.glb', // suit of plate skinned onto that skeleton
+    armour: 'assets/models/Aeldric.glb', // armoured knight (helm included) skinned onto that skeleton
     // Player colours (capes, scarves, plumes, cords), so two knights are easy to tell apart,
     // and a tint on the armour (player 2's steel is a little warmer).
     playerCloth: [0x8a141c, 0x1f4690],
@@ -231,8 +231,8 @@ export const CONFIG = {
     bloomThreshold: 0.82,
     exposure: 1.45,         // ACES filmic tone mapping
     fogColor: 0x1b1f2b,     // matches the sky's horizon
-    fogNear: 22,
-    fogFar: 130,
+    fogNear: 30,
+    fogFar: 150,
     environmentIntensity: 1.0,
     // Final colour grade (js/view/grading.js); set to null to turn it off.
     grading: { saturation: 0.86, redKeep: 0.75, contrast: 0.1, vignette: 0.28, grain: 0.035 },

@@ -4,9 +4,10 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { surfaceSet } from '../world/textures.js';
 import { mulberry32 } from '../core/math.js';
 
-// The knights: a realistic full suit of plate skinned onto the animated skeleton (knightSuit.js),
-// finished in code with a helmet, armoured fists closed round the grip and cloth (capes, scarves,
-// plumes) that swings with simple hinge physics. One look per weapon:
+// The knights: a realistic armoured knight model, helm included, skinned onto the animated skeleton
+// (knightSuit.js), finished in code with armoured fists closed round the grip and cloth (capes,
+// scarves) that swings with simple hinge physics. The code-built helmets and tabards below are only
+// used if the model fails to load. One look per weapon:
 //   greatsword — Ashen Knight: blackened heavy plate, barrel great helm, long tattered cape.
 //   katana     — Moonless Knight: dark blued plate, close helm with a crescent crest, scarf.
 //   rapier     — Thornveil Knight: slim polished plate, plumed armet, half-cape.
@@ -289,7 +290,7 @@ export function buildKnight(rest, U, style, cloth, plateTint = 0xffffff, suitSou
   };
   const cloths = [];
 
-  // ── Body: the skinned suit of plate ─────────────────────────────────────
+  // ── Body: the skinned knight ────────────────────────────────────────────
   const suit = suitSource ? buildSuit(suitSource, rest, U, style, plateTint) : null;
   if (suit) b.probes.push(...suit.probes);
 
@@ -314,7 +315,9 @@ export function buildKnight(rest, U, style, cloth, plateTint = 0xffffff, suitSou
   const N = J.neck;
   for (const [y, z] of [[0.33, 0], [0.16, -0.135], [0.16, 0.14], [0.06, -0.13]]) b.probe('head', b.at(N, 0, y, z));
   for (const x of [0.13, -0.13]) b.probe('head', b.at(N, x, 0.16, 0));
-  if (style.helm === 'great') {
+  if (suit) {
+    // The skinned knight wears its own helm.
+  } else if (style.helm === 'great') {
     // Great helm: a tall flat-topped barrel, eye slit, breaths and a cross of reinforcing straps.
     const c = b.at(N, 0, 0.02, 0.012);
     const pts = [[0.112, 0], [0.12, 0.08], [0.123, 0.2], [0.118, 0.26], [0.09, 0.295], [0.0, 0.305]];
@@ -400,17 +403,18 @@ export function buildKnight(rest, U, style, cloth, plateTint = 0xffffff, suitSou
   } else {
     // Half-cape over the left shoulder.
     const anchor = b.at(V(0, J.neck.y, 0), 0.075, -0.055, -0.12 * k);
-    b.add('chest', M.trim, b.cap(b.at(V(0, J.neck.y, 0), 0.13, -0.035, 0.05), 0.028, { dir: FWD, front: UP, theta: Math.PI * 0.5 }));
-    b.add('chest', M.trim, b.torus(b.at(V(0, J.neck.y, 0), 0.0, -0.035, 0.0), 0.135 * k, 0.006, Math.PI * 0.9, { dir: UP, front: V(-1, 0, 0), spin: -Math.PI * 0.05 }));
+    // Brooch and cord round the neck (the skinned knight's gorget already covers that).
+    if (!suit) b.add('chest', M.trim, b.cap(b.at(V(0, J.neck.y, 0), 0.13, -0.035, 0.05), 0.028, { dir: FWD, front: UP, theta: Math.PI * 0.5 }));
+    if (!suit) b.add('chest', M.trim, b.torus(b.at(V(0, J.neck.y, 0), 0.0, -0.035, 0.0), 0.135 * k, 0.006, Math.PI * 0.9, { dir: UP, front: V(-1, 0, 0), spin: -Math.PI * 0.05 }));
     cloths.push(new ClothChain(b, 'chest', anchor, -0.12, [
       { w0: 0.3, w1: 0.33, h: 0.26, bend: 0.05 },
       { w0: 0.33, w1: 0.34, h: 0.26, bend: 0.05 },
     ], M.cloth, { limits: [[0.12, 1.2], [-0.05, 0.8]], drag: 0.3, seed: 9 }));
   }
 
-  // Tabard: cloth panels hanging from the belt over the tassets, ragged at the hem (the capes hang
-  // behind, so the back panel is only worn without one).
-  if (suit) {
+  // Tabard: cloth panels hanging from the belt, ragged at the hem (the capes hang behind, so the
+  // back panel is only worn without one). The skinned knight has its own long surcoat instead.
+  if (suit && style.tabardPanels) {
     const W = suit.waist;
     cloths.push(new ClothChain(b, 'hips', V(0, W.y, W.front + b.m(0.006)), Math.PI, [
       { w0: 0.22, w1: 0.25, h: 0.2, bend: -0.04 },

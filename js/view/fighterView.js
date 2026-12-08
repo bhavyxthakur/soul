@@ -72,7 +72,7 @@ export class FighterView {
     this.plateTint = C.playerPlate[playerIndex % C.playerPlate.length];
     this.materials = [];
     // Only the KayKit skeleton and its animations are used: its chibi meshes are hidden and the
-    // knight is a suit of plate built onto the bones (see knightArmour.js).
+    // knight is an armoured model skinned onto the bones (see knightArmour.js).
     const model = cloneSkinned(gltf.scene);
     model.traverse((o) => {
       if (o.isMesh) o.visible = false;
