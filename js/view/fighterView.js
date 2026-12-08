@@ -8,6 +8,7 @@ import { WEAPON_MODELS } from './weaponModels.js';
 import { buildKnight, KNIGHT_STYLES } from './knightArmour.js';
 import { WEAPONS } from '../sim/weapons.js';
 import { WeaponTrail } from './weaponTrail.js';
+import { StanceLayer } from './stances.js';
 
 // Visual representation of a FighterSim. Reads sim state, never writes it.
 // One-shot animations (dodges, attacks, hit reactions, death) are driven by the
@@ -116,6 +117,8 @@ export class FighterView {
     const toHips = new THREE.Matrix4().copy(this.rest.get('hips').matrix).invert();
     const atRest = (x, y, z) => new THREE.Vector3(x, y, z).multiplyScalar(this.U).applyMatrix4(toHips);
     this.behindBack = { bone: hips, wrist: atRest(0.11, 1.1, -0.19), pole: atRest(0.5, 1.25, -0.12) };
+    // How each blade is carried while walking, running, guarding and jumping (see stances.js).
+    this.stance = new StanceLayer(this, bone, solveTwoBone);
     this.trail = new WeaponTrail(scene);
     this.weaponId = null;
 
@@ -235,6 +238,7 @@ export class FighterView {
     this.updateOneShot(sim, sim.hitstop > 0 || charging ? 0 : alpha);
     this.updateLocomotion(dt, sim);
     this.updateGuardLayer(dt, sim);
+    this.stance.update(dt, sim, this.weaponId);
     // Undo last frame's proportions first: the mixer only writes a bone when its animated value
     // changes, so re-applying on top of an unwritten bone would compound every frame.
     undoSkeleton(this.proportions);
@@ -499,6 +503,7 @@ export class FighterView {
     this.offhandWeight += (offhandTarget - this.offhandWeight) * damp(16, dt);
     this.body.position.y = FLIP_PIVOT;
     this.root.updateMatrixWorld(true);
+    this.stance.apply();
     const off = this.weapon.userData.offhand;
     if (this.weapon.userData.offhandPose === 'behind' && this.offhandWeight > 0.001) {
       const A = this.leftArm;
